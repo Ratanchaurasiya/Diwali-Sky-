@@ -1,0 +1,275 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-serif: 'Playfair Display', 'Cormorant Garamond', Georgia, serif;
+  --font-mono: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-cinzel: 'Cinzel', 'Playfair Display', Georgia, serif;
+  --font-editorial: 'Cormorant Garamond', 'Playfair Display', Georgia, serif;
+}
+
+/* DIWALI SKYZ - Luxury Residential Architectural Design System */
+html, body, #root {
+  background-color: #FAF9F6 !important;
+  color: #171717 !important;
+  min-height: 100vh;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+@layer base {
+  :root {
+    /* Primary Architectural White & Warm Ivory Canvas */
+    --color-canvas-main: #FAF9F6;
+    --color-canvas-white: #FFFFFF;
+    --color-canvas-alt: #F5F1E8;
+    --color-card-white: #FFFFFF;
+    --color-border-light: #DEDAD2;
+    --color-border-subtle: #EBE7DF;
+
+    /* Charcoal & Contrast Typography */
+    --color-text-primary: #171717;
+    --color-text-secondary: #3D3A35;
+    --color-text-muted: #77736C;
+    --color-text-light: #A39F97;
+
+    /* Muted Champagne Gold Accent (Subtle & Restrained) */
+    --color-gold-muted: #B69B65;
+    --color-gold-light: #C4A975;
+    --color-gold-dark: #9A804E;
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background-color: #FAF9F6 !important;
+    color: #171717 !important;
+    overflow-x: hidden;
+    letter-spacing: -0.01em;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: 'Playfair Display', 'Cormorant Garamond', Georgia, serif;
+    letter-spacing: -0.015em;
+    color: #171717;
+  }
+}
+
+/* Enforced Luxury Font Classes */
+.font-serif, .font-serif-brand {
+  font-family: 'Playfair Display', 'Cormorant Garamond', Georgia, serif !important;
+}
+
+.font-cinzel {
+  font-family: 'Cinzel', 'Playfair Display', Georgia, serif !important;
+}
+
+.font-editorial {
+  font-family: 'Cormorant Garamond', 'Playfair Display', Georgia, serif !important;
+}
+
+.font-sans {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+}
+
+/* Remap font-mono to Plus Jakarta Sans for clean executive typography instead of code */
+.font-mono {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-feature-settings: "tnum" 1, "zero" 1;
+}
+
+/* Sharp Text & Rendering Utilities */
+.text-sharp {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  transform: translateZ(0);
+}
+
+/* Luxury Editorial Styling Utilities */
+.bg-gold-muted {
+  background-color: #B69B65;
+}
+
+.text-gold-muted {
+  color: #B69B65;
+}
+
+.border-gold-subtle {
+  border-color: rgba(182, 155, 101, 0.4);
+}
+
+.border-charcoal-subtle {
+  border-color: #DEDAD2;
+}
+
+/* Architectural Card & Panel Utilities (Clean, Crisp White, Hairline Borders) */
+.architectural-card {
+  background-color: #FFFFFF;
+  border: 1px solid #DEDAD2;
+  box-shadow: 0 4px 25px -2px rgba(0, 0, 0, 0.04);
+  transition: border-color 0.3s ease, box-shadow 0.3s ease, transform 0.3s ease;
+}
+
+.architectural-card:hover {
+  border-color: #B69B65;
+  box-shadow: 0 8px 30px -4px rgba(182, 155, 101, 0.12);
+}
+
+.glass-panel {
+  background: #FFFFFF;
+  border: 1px solid #DEDAD2;
+  box-shadow: 0 4px 25px -2px rgba(0, 0, 0, 0.04);
+}
+
+.glass-panel-gold {
+  background: #FFFFFF;
+  border: 1px solid rgba(182, 155, 101, 0.35);
+  box-shadow: 0 4px 25px -2px rgba(0, 0, 0, 0.04);
+}
+
+.glass-card-hover {
+  transition: all 0.3s ease;
+}
+
+.glass-card-hover:hover {
+  border-color: #B69B65;
+  box-shadow: 0 8px 30px -4px rgba(182, 155, 101, 0.15);
+}
+
+/* Legacy gradient fallbacks redirected to refined subtle tones */
+.bg-gold-gradient {
+  background: #B69B65;
+  color: #FFFFFF;
+}
+
+.text-gold-gradient {
+  color: #B69B65;
+}
+
+.border-gold-glow {
+  border: 1px solid rgba(182, 155, 101, 0.35);
+}
+
+/* Refined Luxury Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #F5F1E8;
+}
+::-webkit-scrollbar-thumb {
+  background: #DEDAD2;
+  border-radius: 2px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #B69B65;
+}
+
+/* Luxury Architectural Animations */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes shimmerSweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.shimmer-hover {
+  position: relative;
+  overflow: hidden;
+}
+
+.shimmer-hover::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(182, 155, 101, 0.15), transparent);
+  transform: translateX(-100%);
+  transition: transform 0.8s ease;
+}
+
+.shimmer-hover:hover::after {
+  transform: translateX(100%);
+}
+
+/* Modal Stacking Architecture & Isolated Viewport Overlay */
+#modal-root {
+  position: relative;
+  z-index: 99999;
+}
+
+.modal-backdrop-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 99999;
+  background-color: rgba(0, 0, 0, 0.82);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem 1rem;
+  box-sizing: border-box;
+  animation: modalOverlayFade 0.22s ease-out forwards;
+}
+
+@media (min-width: 640px) {
+  .modal-backdrop-overlay {
+    padding: 2.5rem 1.5rem;
+  }
+}
+
+.modal-dialog-container {
+  position: relative;
+  width: 100%;
+  margin: auto;
+  box-sizing: border-box;
+  animation: modalContentZoom 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes modalOverlayFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalContentZoom {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+

@@ -1,0 +1,30 @@
+# ==============================================================================
+# Nimbus Deployment Specification (nimbus.yaml)
+# DIWALI SKYZ website: React + Vite single-page app (static build + API in server.js)
+# ==============================================================================
+version: 1
+
+runtime:
+  node: 22
+
+install:
+  - npm ci --include=dev --prefer-offline
+
+build:
+  - npm run build
+
+env:
+  NODE_ENV: production
+  PORT: "3000"
+
+nginx:
+  proxy_pass: "http://127.0.0.1:3000"
+
+pm2:
+  name: diwali-skyz
+  script: server.js
+  instances: 1
+  exec_mode: fork
+  env:
+    PORT: 3000
+    NODE_ENV: production

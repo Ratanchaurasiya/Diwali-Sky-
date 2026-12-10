@@ -1,18 +1,14 @@
-import React, { useState } from 'react';
+import React from 'react';
 import FloorPlansSection from '../components/FloorPlansSection';
 import BrochureSection from '../components/BrochureSection';
-import BrochureModal from '../components/BrochureModal';
 import SiteVisitSection from '../components/SiteVisitSection';
 
-export default function FloorPlansPage({ onShowToast }) {
-  const [isBrochureOpen, setIsBrochureOpen] = useState(false);
-
+export default function FloorPlansPage({ onShowToast, onOpenBrochure }) {
   return (
     <div className="pt-20">
-      <FloorPlansSection />
-      <BrochureSection onOpenBrochure={() => setIsBrochureOpen(true)} />
+      <FloorPlansSection onOpenBrochure={onOpenBrochure} />
+      <BrochureSection onOpenBrochure={onOpenBrochure} />
       <SiteVisitSection onShowToast={onShowToast} />
-      <BrochureModal isOpen={isBrochureOpen} onClose={() => setIsBrochureOpen(false)} />
     </div>
   );
 }

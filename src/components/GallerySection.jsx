@@ -1,24 +1,72 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Expand, X, ChevronLeft, ChevronRight } from 'lucide-react';
-import TypewriterTitle from './TypewriterTitle';
+import { motion } from 'framer-motion';
+import { X, ChevronLeft, ChevronRight, RotateCcw, ImageOff, Plus } from 'lucide-react';
 import { GALLERY_ITEMS } from '../data/diwaliSkyzData';
+
+const DESKTOP_MEDIA_QUERY = '(min-width: 1024px)';
+
+function getResponsivePageSize() {
+  if (typeof window === 'undefined') return 9;
+  return window.matchMedia(DESKTOP_MEDIA_QUERY).matches ? 9 : 6;
+}
 
 export default function GallerySection() {
   const [activeCategory, setActiveCategory] = useState('All');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [pageSize, setPageSize] = useState(getResponsivePageSize);
+  const [visibleCount, setVisibleCount] = useState(getResponsivePageSize);
+  const [hasExpanded, setHasExpanded] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(null);
 
   const categories = ['All', 'Architecture', 'Interiors', 'Lifestyle'];
 
-  const filteredItems =
-    activeCategory === 'All'
-      ? GALLERY_ITEMS
-      : GALLERY_ITEMS.filter((item) => item.category === activeCategory);
+  // Sync batch size (9 on desktop >=1024px, 6 on mobile & tablet <1024px)
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const mq = window.matchMedia(DESKTOP_MEDIA_QUERY);
+    const handleResize = () => {
+      const nextSize = mq.matches ? 9 : 6;
+      setPageSize(nextSize);
+      if (!hasExpanded) {
+        setVisibleCount(nextSize);
+      } else {
+        setVisibleCount((prev) => (prev < nextSize ? nextSize : prev));
+      }
+    };
+    handleResize();
+    mq.addEventListener('change', handleResize);
+    return () => mq.removeEventListener('change', handleResize);
+  }, [hasExpanded]);
+
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return GALLERY_ITEMS.filter((item) => {
+      const catMatch = activeCategory === 'All' || item.category === activeCategory;
+      const textMatch =
+        !q ||
+        item.title.toLowerCase().includes(q) ||
+        item.caption.toLowerCase().includes(q) ||
+        item.category.toLowerCase().includes(q);
+      return catMatch && textMatch;
+    });
+  }, [activeCategory, searchQuery]);
+
+  const visibleItems = filteredItems.slice(0, visibleCount);
+  const remainingCount = Math.max(0, filteredItems.length - visibleItems.length);
+  const nextBatchCount = Math.min(pageSize, remainingCount);
+
+  const handleLoadMore = () => {
+    setHasExpanded(true);
+    setVisibleCount((prev) => Math.min(filteredItems.length, prev + pageSize));
+  };
 
   const closeLightbox = useCallback(() => setLightboxIndex(null), []);
 
   const showPrev = useCallback(() => {
-    setLightboxIndex((prev) => (prev === null ? null : (prev - 1 + filteredItems.length) % filteredItems.length));
+    setLightboxIndex((prev) =>
+      prev === null ? null : (prev - 1 + filteredItems.length) % filteredItems.length
+    );
   }, [filteredItems.length]);
 
   const showNext = useCallback(() => {
@@ -44,39 +92,49 @@ export default function GallerySection() {
 
   const activeItem = lightboxIndex !== null ? filteredItems[lightboxIndex] : null;
 
+  const resetFilters = () => {
+    setActiveCategory('All');
+    setSearchQuery('');
+    setHasExpanded(false);
+    setVisibleCount(pageSize);
+    setLightboxIndex(null);
+  };
+
   return (
-    <section id="gallery" className="py-24 relative bg-[#FAF9F6] border-t border-[#DEDAD2]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 space-y-12">
-        {/* Header & Category Tabs */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-[#DEDAD2] pb-8">
-          <div className="space-y-3 max-w-2xl">
-            <span className="text-[11px] font-sans font-bold uppercase tracking-[0.25em] text-[#B69B65] block">
-              PROJECT GALLERY
+    <section id="gallery" className="py-20 sm:py-28 relative bg-white border-t border-[#d8deeb]">
+      <div className="w-[min(1200px,calc(100%-32px))] sm:w-[min(1200px,calc(100%-48px))] mx-auto relative z-10">
+        {/* Reference Gallery Head + Pill Filters */}
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-12 sm:mb-14">
+          <div className="min-w-0">
+            <span className="editorial-eyebrow text-[12px] font-sans font-bold uppercase tracking-[0.24em] text-[#c49a52]">
+              Project Gallery
             </span>
-            <TypewriterTitle
-              as="h2"
-              className="text-3xl sm:text-4xl lg:text-5xl font-serif font-bold text-[#171717] tracking-tight block"
-            >
-              Architecture, Interiors & <span className="text-[#B69B65]">Open Spaces</span>
-            </TypewriterTitle>
-            <p className="text-sm sm:text-base text-[#5C5852] font-light leading-relaxed">
-              Verified architectural elevations, landscaped central courtyard, and 3 BHK interior visuals of DIWALI SKYZ.
-            </p>
+            <h2 className="font-serif font-semibold text-[clamp(36px,4.6vw,58px)] leading-[1.05] text-[#181a2f] mt-3.5 mb-0">
+              Architecture, interiors &amp; <em className="italic text-[#c49a52] font-medium">open spaces</em>
+            </h2>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="tablist"
+            aria-label="Gallery category filters"
+            className="inline-flex flex-nowrap items-center gap-1 bg-[#f3f5fa] border border-[#d8deeb] rounded-full p-[5px] max-w-full overflow-x-auto shrink-0 self-start lg:self-auto"
+          >
             {categories.map((cat) => (
               <button
                 key={cat}
                 type="button"
+                role="tab"
+                aria-selected={activeCategory === cat}
                 onClick={() => {
                   setActiveCategory(cat);
+                  setHasExpanded(false);
+                  setVisibleCount(pageSize);
                   setLightboxIndex(null);
                 }}
-                className={`px-4 py-2 text-xs font-sans font-semibold uppercase tracking-[0.18em] transition-colors cursor-pointer border ${
+                className={`px-3.5 sm:px-5 py-2 rounded-full text-xs sm:text-[13px] font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   activeCategory === cat
-                    ? 'bg-[#B69B65] text-white border-[#B69B65]'
-                    : 'bg-white text-[#5C5852] hover:text-[#171717] border-[#DEDAD2]'
+                    ? 'bg-[#22233b] text-white shadow-sm'
+                    : 'text-[#646b86] hover:text-[#181a2f]'
                 }`}
               >
                 {cat}
@@ -85,48 +143,86 @@ export default function GallerySection() {
           </div>
         </div>
 
-        {/* Responsive Image Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredItems.map((item, idx) => (
+        {/* Empty State or Asymmetric 4-Col Reference Gallery Grid */}
+        {filteredItems.length === 0 ? (
+          <div className="bg-[#f3f5fa] border border-[#d8deeb] rounded-2xl p-12 text-center space-y-4">
+            <ImageOff className="w-8 h-8 text-[#c49a52] mx-auto" />
+            <div className="space-y-1">
+              <h3 className="text-lg font-serif font-bold text-[#181a2f]">No Matching Visuals Found</h3>
+              <p className="text-xs text-[#646b86]">
+                No architectural or interior visuals matched &ldquo;{searchQuery}&rdquo;.
+              </p>
+            </div>
             <button
-              key={item.id}
               type="button"
-              onClick={() => setLightboxIndex(idx)}
-              className="group text-left bg-white border border-[#DEDAD2] hover:border-[#B69B65] overflow-hidden shadow-sm hover:shadow-lg transition-all duration-300 cursor-pointer flex flex-col"
+              onClick={resetFilters}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#22233b] text-white text-xs font-semibold uppercase tracking-wider hover:bg-[#c49a52] cursor-pointer transition-colors"
             >
-              <div className="relative h-64 overflow-hidden bg-[#F5F1E8]">
-                <img
-                  src={item.src}
-                  alt={item.title}
-                  loading="lazy"
-                  decoding="async"
-                  className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#171717]/70 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-                <div className="absolute top-3 left-3 px-2.5 py-1 bg-white/95 border border-[#DEDAD2] text-[10px] font-sans font-bold uppercase tracking-wider text-[#B69B65]">
-                  {item.category}
-                </div>
-                <div className="absolute bottom-3 right-3 w-9 h-9 bg-white/95 border border-[#DEDAD2] text-[#171717] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                  <Expand className="w-4 h-4 text-[#B69B65]" />
-                </div>
-              </div>
-
-              <div className="p-5 space-y-1.5 flex-1">
-                <h3 className="text-base font-serif font-bold text-[#171717] group-hover:text-[#B69B65] transition-colors">
-                  {item.title}
-                </h3>
-                <p className="text-xs text-[#5C5852] font-light leading-relaxed">{item.caption}</p>
-              </div>
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset Filters</span>
             </button>
-          ))}
-        </div>
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 auto-rows-[170px] sm:auto-rows-[220px] lg:auto-rows-[240px] gap-2.5 sm:gap-3.5">
+              {visibleItems.map((item, idx) => (
+                <motion.button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setLightboxIndex(idx)}
+                  initial={{ opacity: 0, y: 22, scale: 0.97 }}
+                  whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                  viewport={{ once: true, amount: 0.08 }}
+                  whileHover={{ y: -4 }}
+                  transition={{
+                    duration: 0.5,
+                    delay: (idx % 4) * 0.05,
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
+                  className={`group relative overflow-hidden rounded-[14px] cursor-zoom-in bg-[#e5eaf5] border border-[#d8deeb] p-0 text-left ${
+                    idx === 0 ? 'col-span-2 lg:row-span-2' : idx === 3 ? 'lg:row-span-2' : ''
+                  }`}
+                >
+                  <img
+                    src={item.src}
+                    alt={item.title}
+                    loading="eager"
+                    decoding="async"
+                    className="w-full h-full object-cover object-center group-hover:scale-[1.07] transition-transform duration-700"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#16182c]/75 via-transparent to-transparent sm:opacity-0 sm:group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
+                  <span className="absolute left-3.5 bottom-3.5 z-10 text-white text-[11px] sm:text-xs font-semibold uppercase tracking-[0.14em] sm:translate-y-2 sm:opacity-0 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 transition-all duration-300">
+                    {item.category}
+                  </span>
+                </motion.button>
+              ))}
+            </div>
+
+            {/* Footer & Load More */}
+            <div className="flex flex-wrap items-center justify-between gap-4 pt-5 text-[13px] text-[#646b86]">
+              <span>{String(visibleItems.length).padStart(2, '0')} visuals</span>
+              {remainingCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={handleLoadMore}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#22233b] hover:bg-[#c49a52] text-white text-xs font-semibold uppercase tracking-[0.14em] transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Load More ({nextBatchCount})</span>
+                </button>
+              ) : (
+                <span>Tap any image to view full screen</span>
+              )}
+            </div>
+          </>
+        )}
       </div>
 
-      {/* Full-Screen Lightbox Modal */}
+      {/* Reference Fullscreen Dark Overlay Lightbox */}
       {activeItem &&
         createPortal(
           <div
-            className="modal-backdrop-overlay"
+            className="fixed inset-0 bg-[#121426]/95 z-[300] flex items-center justify-center p-6 sm:p-[60px_6vw]"
             onClick={(e) => {
               if (e.target === e.currentTarget) closeLightbox();
             }}
@@ -134,59 +230,50 @@ export default function GallerySection() {
             aria-modal="true"
             aria-label={activeItem.title}
           >
-            <div
-              className="relative w-full max-w-5xl bg-[#141414] border border-[#2E2E2E] shadow-2xl overflow-hidden"
-              onClick={(e) => e.stopPropagation()}
+            <button
+              type="button"
+              onClick={closeLightbox}
+              className="absolute right-6 top-5 w-[50px] h-[50px] rounded-full border border-white/35 bg-transparent hover:bg-white/10 text-white grid place-items-center cursor-pointer"
+              aria-label="Close image"
             >
-              {/* Top Lightbox Bar */}
-              <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#2E2E2E] text-white">
-                <div>
-                  <span className="text-[10px] font-sans font-bold uppercase tracking-[0.2em] text-[#B69B65] block">
-                    {activeItem.category} • {lightboxIndex + 1} / {filteredItems.length}
-                  </span>
-                  <h4 className="text-sm sm:text-base font-serif font-semibold">{activeItem.title}</h4>
-                </div>
-                <button
-                  type="button"
-                  onClick={closeLightbox}
-                  className="p-2 bg-[#1F1F1F] border border-[#2E2E2E] text-[#E6D5B8] hover:text-white hover:border-[#B69B65] cursor-pointer"
-                  aria-label="Close lightbox"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
+              <X className="w-5 h-5" />
+            </button>
 
-              {/* Image Stage */}
-              <div className="relative bg-black flex items-center justify-center max-h-[72vh] min-h-[320px]">
-                <img
-                  src={activeItem.src}
-                  alt={activeItem.title}
-                  className="max-h-[72vh] w-auto max-w-full object-contain"
-                />
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                showPrev();
+              }}
+              aria-label="Previous image"
+              className="absolute left-2 sm:left-[22px] top-1/2 -translate-y-1/2 w-[42px] h-[42px] sm:w-[54px] sm:h-[54px] rounded-full border border-white/35 bg-white/[0.06] hover:bg-[#c49a52] hover:border-[#c49a52] text-white grid place-items-center transition-colors cursor-pointer z-20"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
 
-                <button
-                  type="button"
-                  onClick={showPrev}
-                  aria-label="Previous image"
-                  className="absolute left-3 sm:left-5 top-1/2 -translate-y-1/2 w-10 h-10 bg-black/75 border border-[#B69B65]/50 text-white hover:bg-[#B69B65] flex items-center justify-center transition-colors cursor-pointer"
-                >
-                  <ChevronLeft className="w-5 h-5" />
-                </button>
+            <div className="max-w-full max-h-[82vh] flex flex-col items-center" onClick={(e) => e.stopPropagation()}>
+              <img
+                src={activeItem.src}
+                alt={activeItem.title}
+                decoding="async"
+                className="max-w-[min(100%,1200px)] max-h-[78vh] object-contain rounded-[10px]"
+              />
+            </div>
 
-                <button
-                  type="button"
-                  onClick={showNext}
-                  aria-label="Next image"
-                  className="absolute right-3 sm:right-5 top-1/2 -translate-y-1/2 w-10 h-10 bg-black/75 border border-[#B69B65]/50 text-white hover:bg-[#B69B65] flex items-center justify-center transition-colors cursor-pointer"
-                >
-                  <ChevronRight className="w-5 h-5" />
-                </button>
-              </div>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                showNext();
+              }}
+              aria-label="Next image"
+              className="absolute right-2 sm:right-[22px] top-1/2 -translate-y-1/2 w-[42px] h-[42px] sm:w-[54px] sm:h-[54px] rounded-full border border-white/35 bg-white/[0.06] hover:bg-[#c49a52] hover:border-[#c49a52] text-white grid place-items-center transition-colors cursor-pointer z-20"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
 
-              {/* Caption Bar */}
-              <div className="px-5 py-3.5 bg-[#141414] border-t border-[#2E2E2E] text-xs text-[#A39F97]">
-                {activeItem.caption}
-              </div>
+            <div className="absolute bottom-6 left-4 right-4 text-center text-white text-xs tracking-[0.18em] uppercase pointer-events-none">
+              {activeItem.title} · {lightboxIndex + 1} / {filteredItems.length}
             </div>
           </div>,
           document.getElementById('modal-root') || document.body

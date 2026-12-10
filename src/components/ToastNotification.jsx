@@ -10,21 +10,24 @@ const ToastNotification = ({ message, type = 'success', onClose }) => {
   }, [onClose]);
 
   return (
-    <div className="fixed top-24 right-4 sm:right-6 z-50 animate-fadeIn">
-      <div className={`flex items-center gap-3 px-5 py-3.5 rounded-2xl glass-panel border shadow-2xl backdrop-blur-xl ${
-        type === 'error' 
-          ? 'border-red-500/50 text-red-200 bg-red-950/80' 
-          : 'border-amber-500/50 text-amber-200 bg-[#0B132B]/90'
-      }`}>
+    <div className="fixed top-24 right-4 sm:right-6 z-50 max-w-[calc(100vw-2rem)] animate-fadeIn">
+      <div
+        className={`flex items-center gap-3 px-5 py-3.5 rounded-2xl border shadow-2xl ${
+          type === 'error'
+            ? 'border-red-700/70 text-red-50 bg-red-950'
+            : 'border-[#c49a52]/60 text-[#f3f5fa] bg-[#22233b]'
+        }`}
+      >
         {type === 'error' ? (
           <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
         ) : (
-          <CheckCircle className="w-5 h-5 text-amber-400 shrink-0" />
+          <CheckCircle className="w-5 h-5 text-[#B69B65] shrink-0" />
         )}
-        <span className="text-xs sm:text-sm font-semibold">{message}</span>
+        <span className="text-xs sm:text-sm font-medium">{message}</span>
         <button
+          type="button"
           onClick={onClose}
-          className="p-1 rounded-lg text-slate-400 hover:text-white transition-colors"
+          className="p-1 rounded-full text-[#A39F97] hover:text-white transition-colors cursor-pointer shrink-0"
           aria-label="Dismiss toast"
         >
           <X className="w-4 h-4" />

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import Hero from '../components/Hero';
 import AboutSection from '../components/AboutSection';
 import HighlightsStats from '../components/HighlightsStats';
@@ -6,29 +6,27 @@ import LifestyleSection from '../components/LifestyleSection';
 import VideoShowcaseSection from '../components/VideoShowcaseSection';
 import GallerySection from '../components/GallerySection';
 import FloorPlansSection from '../components/FloorPlansSection';
+import VirtualTour360Section from '../components/VirtualTour360Section';
 import LocationSection from '../components/LocationSection';
 import BrochureSection from '../components/BrochureSection';
-import BrochureModal from '../components/BrochureModal';
 import SiteVisitSection from '../components/SiteVisitSection';
 import FaqAccordion from '../components/FaqAccordion';
 import ScrollReveal from '../components/ScrollReveal';
 
-export default function HomePage({ onShowToast }) {
-  const [isBrochureOpen, setIsBrochureOpen] = useState(false);
-
+export default function HomePage({ onShowToast, onOpenBrochure, onOpenOfferVideo }) {
   return (
     <div>
-      {/* 1. Premium Hero Section */}
-      <Hero onOpenBrochure={() => setIsBrochureOpen(true)} />
+      {/* 1. Full-Screen Reference Hero + Gold Marquee */}
+      <Hero onOpenBrochure={onOpenBrochure} onOpenOfferVideo={onOpenOfferVideo} />
 
-      {/* 2. About DIWALI SKYZ + Verified Brochure Specifications */}
-      <ScrollReveal>
-        <AboutSection />
-      </ScrollReveal>
-
-      {/* 3. Project Highlights (6 Signature Pillars) */}
+      {/* 2. Project Highlights Bento Grid */}
       <ScrollReveal>
         <HighlightsStats />
+      </ScrollReveal>
+
+      {/* 3. About DIWALI SKYZ + Dark Verified Specifications */}
+      <ScrollReveal>
+        <AboutSection />
       </ScrollReveal>
 
       {/* 4. Lifestyle & Pure Residential Experience */}
@@ -41,14 +39,14 @@ export default function HomePage({ onShowToast }) {
         <VideoShowcaseSection />
       </ScrollReveal>
 
-      {/* 6. Project Gallery with Fullscreen Lightbox */}
+      {/* 6. Official Brochure Floor Plans & Apartment Details */}
       <ScrollReveal>
-        <GallerySection />
+        <FloorPlansSection onOpenBrochure={onOpenBrochure} />
       </ScrollReveal>
 
-      {/* 7. Official Brochure Floor Plans & Apartment Details */}
+      {/* 7. Interactive 360° Virtual Tour (Google Maps Street View) */}
       <ScrollReveal>
-        <FloorPlansSection />
+        <VirtualTour360Section />
       </ScrollReveal>
 
       {/* 8. Location Advantages & Interactive Google Map */}
@@ -56,9 +54,14 @@ export default function HomePage({ onShowToast }) {
         <LocationSection />
       </ScrollReveal>
 
-      {/* 9. Official Brochure Online Preview & Download */}
+      {/* 9. Project Gallery with Fullscreen Lightbox */}
       <ScrollReveal>
-        <BrochureSection onOpenBrochure={() => setIsBrochureOpen(true)} />
+        <GallerySection />
+      </ScrollReveal>
+
+      {/* 10. Official Brochure Online Preview & Download */}
+      <ScrollReveal>
+        <BrochureSection onOpenBrochure={onOpenBrochure} />
       </ScrollReveal>
 
       {/* 10. Book a Site Visit Enquiry System */}
@@ -70,12 +73,6 @@ export default function HomePage({ onShowToast }) {
       <ScrollReveal>
         <FaqAccordion />
       </ScrollReveal>
-
-      {/* Brochure Viewer Modal */}
-      <BrochureModal
-        isOpen={isBrochureOpen}
-        onClose={() => setIsBrochureOpen(false)}
-      />
     </div>
   );
 }

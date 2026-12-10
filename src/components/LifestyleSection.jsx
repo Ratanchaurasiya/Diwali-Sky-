@@ -1,121 +1,130 @@
-import React, { useState } from 'react';
-import { Check, Sparkles } from 'lucide-react';
+import React from 'react';
+import { Check, ArrowRight, Video, Flame, Zap, Sun, Car } from 'lucide-react';
 import TypewriterTitle from './TypewriterTitle';
+import { MotionCard, MotionItem, ParallaxFrame } from './MotionPrimitives';
 import { LIFESTYLE_PILLARS } from '../data/diwaliSkyzData';
 
-export default function LifestyleSection() {
-  const [activeId, setActiveId] = useState(LIFESTYLE_PILLARS[0].id);
-  const currentPillar = LIFESTYLE_PILLARS.find((p) => p.id === activeId) || LIFESTYLE_PILLARS[0];
+const BADGES = [
+  { metric: '4 Flats', label: 'Per Floor • Corner Units' },
+  { metric: '80 Ft.', label: 'Between Two Towers' },
+  { metric: '67%', label: 'Open Green Environment' },
+];
 
+const AMENITY_PILLARS = [
+  { icon: Video, label: '24×7 CCTV Surveillance' },
+  { icon: Flame, label: 'Fire Safety (Govt. Norms)' },
+  { icon: Zap, label: 'DG Backup (Common Use)' },
+  { icon: Sun, label: 'Solar Panels (Common Use)' },
+  { icon: Car, label: 'Double Basement Parking' },
+];
+
+export default function LifestyleSection() {
   return (
-    <section id="lifestyle" className="py-24 relative bg-[#F5F1E8] border-t border-[#DEDAD2]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 space-y-14">
-        {/* Section Header */}
+    <section id="lifestyle" className="py-20 sm:py-24 relative bg-white border-t border-[#d8deeb]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 space-y-16 sm:space-y-20">
+        {/* Centered Editorial Header */}
         <div className="text-center max-w-3xl mx-auto space-y-4">
-          <span className="text-[11px] font-sans font-bold uppercase tracking-[0.25em] text-[#B69B65] block">
-            LIFESTYLE & RESIDENTIAL EXPERIENCE
+          <span className="editorial-eyebrow text-[11px] font-sans font-bold uppercase tracking-[0.25em] text-[#c49a52] justify-center">
+            PURE RESIDENCE • BETTER LIVING
           </span>
           <TypewriterTitle
             as="h2"
-            className="text-3xl sm:text-4xl lg:text-5xl font-serif font-bold text-[#171717] tracking-tight block"
+            className="text-3xl sm:text-4xl lg:text-5xl font-serif font-bold text-[#181a2f] tracking-tight block"
           >
-            Home Feels Different When Made <span className="text-[#B69B65]">Purely For Living</span>
+            Spaces Made For <span className="italic text-[#c49a52]">Pure Living</span>
           </TypewriterTitle>
-          <div className="w-12 h-px bg-[#B69B65] mx-auto" />
-          <p className="text-sm sm:text-base text-[#5C5852] font-light leading-relaxed">
-            Experience unhurried mornings, sunlit rooms, and peaceful community spaces crafted exclusively for resident families.
+          <p className="text-sm sm:text-base text-[#4b516b] font-light leading-relaxed">
+            Every corner at DIWALI SKYZ is thoughtfully planned to bring morning sunlight, quiet privacy, and a close-knit community feel to your family home.
           </p>
         </div>
 
-        {/* Selector Tabs */}
-        <div className="flex flex-wrap justify-center gap-2">
-          {LIFESTYLE_PILLARS.map((pillar) => (
-            <button
-              key={pillar.id}
-              type="button"
-              onClick={() => setActiveId(pillar.id)}
-              className={`px-5 py-2.5 text-xs font-sans font-semibold uppercase tracking-[0.18em] transition-all cursor-pointer border ${
-                activeId === pillar.id
-                  ? 'bg-[#B69B65] text-white border-[#B69B65]'
-                  : 'bg-white text-[#5C5852] border-[#DEDAD2] hover:text-[#171717]'
-              }`}
-            >
-              {pillar.tag}
-            </button>
-          ))}
-        </div>
-
-        {/* Active Pillar Showcase Card */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center p-6 sm:p-10 bg-white border border-[#DEDAD2] shadow-sm">
-          {/* Left: Verified Visual */}
-          <div className="lg:col-span-6 h-[320px] sm:h-[400px] relative overflow-hidden border border-[#DEDAD2] bg-[#FAF9F6] group">
-            <img
-              src={currentPillar.image}
-              alt={currentPillar.title}
-              loading="lazy"
-              decoding="async"
-              className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700"
-            />
-            <div className="absolute bottom-4 left-4 right-4 p-3.5 bg-white/95 border border-[#DEDAD2] text-xs shadow-sm">
-              <span className="font-sans font-semibold text-[#B69B65] text-[10px] uppercase tracking-wider block">
-                DIWALI SKYZ • {currentPillar.tag}
-              </span>
-              <p className="font-serif font-bold text-[#171717] mt-0.5">{currentPillar.title}</p>
-            </div>
-          </div>
-
-          {/* Right: Lifestyle Narrative & Points */}
-          <div className="lg:col-span-6 space-y-6">
-            <div className="space-y-3">
-              <div className="inline-flex items-center gap-2 text-xs font-sans font-bold uppercase tracking-[0.2em] text-[#B69B65]">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>{currentPillar.tag}</span>
-              </div>
-              <h3 className="text-2xl sm:text-3xl font-serif font-bold text-[#171717]">
-                {currentPillar.title}
-              </h3>
-              <p className="text-sm text-[#5C5852] font-light leading-relaxed">
-                {currentPillar.description}
-              </p>
-            </div>
-
-            <div className="space-y-3 pt-2">
-              {currentPillar.points.map((point, idx) => (
-                <div key={idx} className="flex items-start gap-3 p-3.5 bg-[#FAF9F6] border border-[#DEDAD2]">
-                  <Check className="w-4 h-4 text-[#B69B65] shrink-0 mt-0.5" />
-                  <span className="text-xs sm:text-sm text-[#171717] font-medium">{point}</span>
-                </div>
-              ))}
-            </div>
-
-            <div className="pt-2">
-              <a
-                href="#site-visit"
-                className="inline-flex items-center gap-2 px-6 py-3.5 bg-[#B69B65] text-white text-xs font-semibold uppercase tracking-[0.18em] hover:bg-[#A38854] transition-colors"
+        {/* Alternating Editorial Split Showcases with Parallax */}
+        <div className="space-y-16 sm:space-y-20">
+          {LIFESTYLE_PILLARS.map((pillar, idx) => {
+            const badge = BADGES[idx] || BADGES[0];
+            const isReversed = idx % 2 === 1;
+            return (
+              <article
+                key={pillar.id}
+                className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center"
               >
-                <span>Experience DIWALI SKYZ In Person</span>
-              </a>
-            </div>
-          </div>
+                {/* Visual Card with Scroll Parallax */}
+                <MotionCard
+                  delay={0.05}
+                  hoverY={-4}
+                  className={`lg:col-span-6 relative rounded-2xl overflow-hidden border border-[#d8deeb] bg-[#f3f5fa] shadow-sm group ${
+                    isReversed ? 'lg:order-2' : ''
+                  }`}
+                >
+                  <ParallaxFrame offset={28} className="aspect-[5/4] sm:aspect-[4/3] w-full">
+                    <img
+                      src={pillar.image}
+                      alt={pillar.title}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-[116%] -mt-[8%] object-cover object-center group-hover:scale-105 transition-transform duration-700"
+                    />
+                  </ParallaxFrame>
+                  <div className="absolute right-4 bottom-4 sm:right-6 sm:bottom-6 bg-[#22233b]/95 backdrop-blur-md border border-[#3a3d63] rounded-xl px-4 py-3 sm:px-5 sm:py-4 shadow-lg">
+                    <strong className="block font-serif text-2xl sm:text-3xl font-bold leading-none text-[#e3c383]">
+                      {badge.metric}
+                    </strong>
+                    <span className="block text-[10px] sm:text-[11px] font-sans uppercase tracking-[0.12em] text-[#d4daeb] mt-1">
+                      {badge.label}
+                    </span>
+                  </div>
+                </MotionCard>
+
+                {/* Narrative & Checklist */}
+                <MotionItem delay={0.12} className={`lg:col-span-6 space-y-5 ${isReversed ? 'lg:order-1' : ''}`}>
+                  <span className="editorial-eyebrow text-[11px] font-sans font-bold uppercase tracking-[0.22em] text-[#c49a52]">
+                    {pillar.tag}
+                  </span>
+                  <h3 className="text-2xl sm:text-3xl lg:text-4xl font-serif font-bold text-[#181a2f] leading-tight">
+                    {pillar.title}
+                  </h3>
+                  <p className="text-sm sm:text-base text-[#4b516b] font-light leading-relaxed">
+                    {pillar.description}
+                  </p>
+
+                  <ul className="space-y-3 pt-1">
+                    {pillar.points.map((point, pIdx) => (
+                      <li key={pIdx} className="flex items-start gap-3 text-sm text-[#181a2f] font-medium">
+                        <span className="w-6 h-6 rounded-full bg-[#eef2f9] text-[#22233b] flex items-center justify-center shrink-0 mt-0.5">
+                          <Check className="w-3.5 h-3.5 stroke-[2.4] text-[#c49a52]" />
+                        </span>
+                        <span className="leading-relaxed">{point}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="pt-2">
+                    <a
+                      href="#site-visit"
+                      className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-full bg-[#22233b] hover:bg-[#c49a52] text-white text-xs font-semibold uppercase tracking-[0.18em] transition-all hover:-translate-y-0.5 shadow-sm"
+                    >
+                      <span>Experience DIWALI SKYZ</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </a>
+                  </div>
+                </MotionItem>
+              </article>
+            );
+          })}
         </div>
 
-        {/* Brochure Amenities Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-          {[
-            '24x7 CCTV Surveillance',
-            'Fire Safety as per Govt. Norms',
-            'DG Backup for Common Use',
-            'Solar Panels for Common Use',
-            'Double Basement Car Parking',
-          ].map((amenity) => (
-            <div
-              key={amenity}
-              className="p-4 bg-white border border-[#DEDAD2] text-center flex items-center justify-center"
+        {/* Verified Security & Infrastructure Pillars */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4 pt-4">
+          {AMENITY_PILLARS.map(({ icon: IconComp, label }, idx) => (
+            <MotionCard
+              key={label}
+              delay={idx * 0.05}
+              hoverY={-3}
+              className="flex items-center gap-3 p-4 rounded-xl bg-[#f3f5fa] border border-[#d8deeb] hover:border-[#c49a52] transition-colors"
             >
-              <span className="text-xs font-semibold text-[#171717] uppercase tracking-wider">
-                {amenity}
-              </span>
-            </div>
+              <IconComp className="w-5 h-5 text-[#c49a52] shrink-0" />
+              <span className="text-xs font-semibold text-[#181a2f] leading-snug">{label}</span>
+            </MotionCard>
           ))}
         </div>
       </div>

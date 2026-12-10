@@ -6,6 +6,11 @@ import { appendFile, mkdir, readFile, stat } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createGzip } from 'node:zlib';
+import {
+  handleBrochureAccessGet,
+  handleBrochureEnquiriesList,
+  handleBrochureEnquiryPost,
+} from './server/brochureService.js';
 
 const BASE_DIR = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const ROOT = join(BASE_DIR, 'dist');
@@ -119,7 +124,7 @@ async function handleSiteVisitPost(req, res) {
     const email = String(body.email || '').trim();
     const visitDate = String(body.visitDate || '').trim();
     const visitTime = String(body.visitTime || '').trim();
-    const visitors = Number(body.visitors || 1);
+    const budget = String(body.budget || '').trim().slice(0, 80);
     const message = String(body.message || '').trim().slice(0, 1000);
 
     if (fullName.length < 2) {
@@ -134,8 +139,8 @@ async function handleSiteVisitPost(req, res) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(visitDate) || !visitTime) {
       return sendJson(res, 400, { success: false, message: 'Please select a valid preferred visit date and time.' });
     }
-    if (!Number.isInteger(visitors) || visitors < 1 || visitors > 20) {
-      return sendJson(res, 400, { success: false, message: 'Please specify a valid number of visitors (1-20).' });
+    if (!budget) {
+      return sendJson(res, 400, { success: false, message: 'Please select a preferred budget.' });
     }
 
     const fingerprint = `${mobileNormalized}|${visitDate}|${visitTime}`;
@@ -143,7 +148,7 @@ async function handleSiteVisitPost(req, res) {
       return sendJson(res, 409, {
         success: false,
         message:
-          'A site visit request for this mobile number and slot was already submitted. Call +91 99984 09309 to update your visit.',
+          'A site visit request for this mobile number and slot was already submitted. Call 999 8 409 309 to update your visit.',
       });
     }
 
@@ -157,7 +162,7 @@ async function handleSiteVisitPost(req, res) {
       email,
       visitDate,
       visitTime,
-      visitors,
+      budget,
       message,
       fingerprint,
       ts: Date.now(),
@@ -176,9 +181,11 @@ async function handleSiteVisitPost(req, res) {
 }
 
 const server = createServer(async (req, res) => {
+  let parsedUrl;
   let pathname;
   try {
-    pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+    parsedUrl = new URL(req.url, 'http://localhost');
+    pathname = decodeURIComponent(parsedUrl.pathname);
   } catch {
     return sendText(res, 400, 'Bad Request');
   }
@@ -187,8 +194,39 @@ const server = createServer(async (req, res) => {
     return handleSiteVisitPost(req, res);
   }
 
+  if (pathname === '/api/brochure-enquiry' && req.method === 'POST') {
+    return handleBrochureEnquiryPost(req, res, BASE_DIR);
+  }
+
+  if (pathname === '/api/brochure/access' && (req.method === 'GET' || req.method === 'HEAD')) {
+    return handleBrochureAccessGet(req, res, parsedUrl, BASE_DIR);
+  }
+
+  if (
+    (pathname === '/api/brochure-enquiries' || pathname === '/api/admin/brochure-enquiries') &&
+    req.method === 'GET'
+  ) {
+    return handleBrochureEnquiriesList(req, res, parsedUrl, BASE_DIR);
+  }
+
   if (pathname === '/api/health' && req.method === 'GET') {
     return sendJson(res, 200, { status: 'ok', project: 'DIWALI SKYZ' });
+  }
+
+  if (pathname.startsWith('/api/')) {
+    return sendJson(res, 404, { success: false, message: 'API route not found.' });
+  }
+
+  if (
+    pathname === '/brochure' ||
+    pathname.startsWith('/brochure/') ||
+    pathname === '/private' ||
+    pathname.startsWith('/private/')
+  ) {
+    return sendJson(res, 403, {
+      success: false,
+      message: 'Direct access to brochure files is disabled. Please submit the brochure enquiry form.',
+    });
   }
 
   if (req.method !== 'GET' && req.method !== 'HEAD') {

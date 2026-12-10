@@ -4,14 +4,58 @@ import tailwindcss from '@tailwindcss/vite';
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import {
+  handleBrochureAccessGet,
+  handleBrochureEnquiriesList,
+  handleBrochureEnquiryPost,
+  sendJsonResponse,
+} from './server/brochureService.js';
 
 function devSiteVisitApiPlugin() {
-  const dataDir = join(process.cwd(), 'data');
+  const rootDir = process.cwd();
+  const dataDir = join(rootDir, 'data');
   const enquiriesFile = join(dataDir, 'site-visits.jsonl');
 
   return {
     name: 'diwali-skyz-site-visit-api',
     configureServer(server) {
+      server.middlewares.use('/brochure', (req, res) => {
+        return sendJsonResponse(res, 403, {
+          success: false,
+          message: 'Direct access to brochure files is disabled. Please submit the brochure enquiry form.',
+        });
+      });
+
+      server.middlewares.use('/private', (req, res) => {
+        return sendJsonResponse(res, 403, {
+          success: false,
+          message: 'Direct access to protected assets is disabled.',
+        });
+      });
+
+      server.middlewares.use('/api/brochure-enquiry', async (req, res, next) => {
+        if (req.method !== 'POST') return next();
+        return handleBrochureEnquiryPost(req, res, rootDir);
+      });
+
+      server.middlewares.use('/api/brochure/access', async (req, res, next) => {
+        if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+        const url = new URL(req.url || '/', 'http://localhost');
+        return handleBrochureAccessGet(req, res, url, rootDir);
+      });
+
+      server.middlewares.use('/api/brochure-enquiries', async (req, res, next) => {
+        if (req.method !== 'GET') return next();
+        const url = new URL(req.url || '/', 'http://localhost');
+        return handleBrochureEnquiriesList(req, res, url, rootDir);
+      });
+
+      server.middlewares.use('/api/admin/brochure-enquiries', async (req, res, next) => {
+        if (req.method !== 'GET') return next();
+        const url = new URL(req.url || '/', 'http://localhost');
+        return handleBrochureEnquiriesList(req, res, url, rootDir);
+      });
+
       server.middlewares.use('/api/site-visit', async (req, res, next) => {
         if (req.method !== 'POST') return next();
         const chunks = [];

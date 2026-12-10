@@ -1,113 +1,117 @@
 import React, { useState } from 'react';
 import { MapPin, Navigation, ArrowUpRight, ShieldCheck, Map } from 'lucide-react';
+import EarthGlobe3D from './3d/EarthGlobe3D';
 import { PROJECT_INFO } from '../data/diwaliSkyzData';
 
 const GoogleMapCard = () => {
-  const [mapView, setMapView] = useState('google'); // 'google' | 'brochure'
+  const [mapView, setMapView] = useState('google'); // 'google' (Primary) | 'globe' (Secondary)
 
   return (
-    <div className="bg-white border border-[#DEDAD2] p-5 sm:p-6 space-y-5 shadow-sm">
+    <div className="h-full bg-white border border-[#d8deeb] rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4 shadow-sm">
       {/* Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#DEDAD2] pb-4">
-        <div className="flex items-center gap-3.5">
-          <div className="w-10 h-10 bg-[#FAF9F6] border border-[#B69B65]/40 text-[#B69B65] flex items-center justify-center shrink-0">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 border-b border-[#d8deeb] pb-4">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#f3f5fa] border border-[#c49a52]/40 text-[#c49a52] flex items-center justify-center shrink-0">
             <MapPin className="w-5 h-5" />
           </div>
-          <div>
-            <h4 className="text-base font-bold text-[#171717] font-serif tracking-tight">
+          <div className="min-w-0">
+            <h4 className="text-base font-bold text-[#181a2f] font-serif tracking-tight">
               DIWALI SKYZ Site Location
             </h4>
-            <p className="text-xs text-[#77736C] mt-0.5">
-              Vaishnodevi Circle • 200 Ft. S.P. Ring Road, Ahmedabad
+            <p className="text-xs text-[#646b86] mt-0.5">
+              Vaishnodevi Circle, Ahmedabad
             </p>
           </div>
         </div>
 
-        {/* Toggle Google Map vs Brochure Map */}
-        <div className="inline-flex items-center bg-[#FAF9F6] border border-[#DEDAD2] p-0.5 self-start sm:self-auto">
+        {/* Two-Option Toggle Tabs: Interactive Map (Primary) & 3D Globe View (Secondary) */}
+        <div
+          role="tablist"
+          aria-label="Map view options"
+          className="w-full sm:w-auto grid grid-cols-2 sm:inline-flex items-center bg-[#f3f5fa] border border-[#d8deeb] rounded-lg p-0.5 self-start xl:self-auto shrink-0"
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={mapView === 'google'}
             onClick={() => setMapView('google')}
-            className={`px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider cursor-pointer transition-colors ${
-              mapView === 'google' ? 'bg-[#B69B65] text-white' : 'text-[#5C5852] hover:text-[#171717]'
+            className={`px-3 sm:px-4 py-1.5 rounded-md text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider cursor-pointer transition-colors whitespace-nowrap text-center shrink-0 ${
+              mapView === 'google' ? 'bg-[#22233b] text-white' : 'text-[#4b516b] hover:text-[#181a2f]'
             }`}
           >
             Interactive Map
           </button>
           <button
             type="button"
-            onClick={() => setMapView('brochure')}
-            className={`px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider cursor-pointer transition-colors ${
-              mapView === 'brochure' ? 'bg-[#B69B65] text-white' : 'text-[#5C5852] hover:text-[#171717]'
+            role="tab"
+            aria-selected={mapView === 'globe'}
+            onClick={() => setMapView('globe')}
+            className={`px-3 sm:px-4 py-1.5 rounded-md text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider cursor-pointer transition-colors whitespace-nowrap text-center shrink-0 ${
+              mapView === 'globe' ? 'bg-[#22233b] text-white' : 'text-[#4b516b] hover:text-[#181a2f]'
             }`}
           >
-            Brochure Map
+            3D Globe View
           </button>
         </div>
       </div>
 
-      {/* Map Viewport */}
-      <div className="relative overflow-hidden h-[300px] sm:h-[340px] border border-[#DEDAD2] bg-[#FAF9F6]">
+      {/* Prominent Viewing Area — Interactive Map (Default) or 3D Globe View */}
+      <div className="relative overflow-hidden rounded-xl flex-1 min-h-[380px] sm:min-h-[440px] lg:min-h-[460px] border border-[#d8deeb] bg-white">
         {mapView === 'google' ? (
           <iframe
             title="DIWALI SKYZ Vaishnodevi Circle Google Map"
             src={PROJECT_INFO.media.googleMapsEmbedUrl}
-            className="w-full h-full border-0"
-            loading="lazy"
+            className="w-full h-full min-h-[380px] sm:min-h-[440px] lg:min-h-[460px] border-0 bg-white touch-pan-x touch-pan-y"
+            loading="eager"
+            allowFullScreen
             referrerPolicy="no-referrer-when-downgrade"
           />
         ) : (
-          <img
-            src="/images/brochure-location-map.webp"
-            alt="DIWALI SKYZ Official Brochure Key Location Map — Vaishnodevi Circle & 200 Ft. S.P. Ring Road"
-            loading="lazy"
-            decoding="async"
-            className="w-full h-full object-contain bg-[#F5F1E8]"
-          />
+          <EarthGlobe3D />
         )}
+      </div>
 
-        {/* Directions Overlay Bar */}
-        <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 p-3 bg-white/95 border border-[#DEDAD2] text-xs shadow-sm">
-          <div className="flex items-center gap-2 text-[#3D3A35]">
-            <Navigation className="w-3.5 h-3.5 text-[#B69B65] shrink-0" />
-            <span className="text-[11px] font-sans font-medium">
-              Beside Tragad Underpass, Off. 200 Ft. S.P. Ring Road
-            </span>
-          </div>
-
-          <a
-            href={PROJECT_INFO.media.googleMapsShortUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#B69B65] text-white text-[11px] font-semibold uppercase tracking-wider hover:bg-[#A38854] transition-colors"
-          >
-            <Map className="w-3.5 h-3.5" />
-            <span>Get Directions</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </a>
+      {/* Directions Bar (Unobstructed — sits cleanly below the map so Google Maps zoom controls stay free) */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 bg-[#f3f5fa] border border-[#d8deeb] rounded-xl text-xs">
+        <div className="flex items-center gap-2 text-[#393d58]">
+          <Navigation className="w-3.5 h-3.5 text-[#c49a52] shrink-0" />
+          <span className="text-[11px] font-sans font-medium">
+            Beside Tragad Underpass, Vaishnodevi Circle
+          </span>
         </div>
+
+        <a
+          href={PROJECT_INFO.media.googleMapsShortUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#22233b] text-white text-[11px] font-semibold uppercase tracking-wider hover:bg-[#c49a52] transition-colors whitespace-nowrap"
+        >
+          <Map className="w-3.5 h-3.5" />
+          <span>Get Directions</span>
+          <ArrowUpRight className="w-3.5 h-3.5" />
+        </a>
       </div>
 
       {/* Quick Location Badges */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-        <div className="p-3 bg-[#FAF9F6] border border-[#DEDAD2]">
-          <span className="text-[10px] font-sans font-bold text-[#77736C] uppercase block">
-            Junction & Corridor
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="p-3 bg-[#f3f5fa] border border-[#d8deeb] rounded-xl">
+          <span className="text-[10px] font-sans font-bold text-[#646b86] uppercase block">
+            Junction &amp; Corridor
           </span>
-          <span className="text-xs font-semibold text-[#171717] mt-0.5 block">
-            Vaishnodevi Circle & 200 Ft. S.P. Ring Road
+          <span className="text-xs font-semibold text-[#181a2f] mt-0.5 block">
+            Vaishnodevi Circle • Ahmedabad
           </span>
         </div>
-        <div className="p-3 bg-[#FAF9F6] border border-[#DEDAD2] flex items-center justify-between gap-2">
+        <div className="p-3 bg-[#f3f5fa] border border-[#d8deeb] rounded-xl flex items-center justify-between gap-2">
           <div>
-            <span className="text-[10px] font-sans font-bold text-[#77736C] uppercase block">
+            <span className="text-[10px] font-sans font-bold text-[#646b86] uppercase block">
               Site Visits
             </span>
-            <span className="text-xs font-semibold text-[#171717] mt-0.5 block">
+            <span className="text-xs font-semibold text-[#181a2f] mt-0.5 block">
               Daily 10:00 AM – 7:00 PM
             </span>
           </div>
-          <ShieldCheck className="w-4 h-4 text-[#B69B65] shrink-0" />
+          <ShieldCheck className="w-4 h-4 text-[#c49a52] shrink-0" />
         </div>
       </div>
     </div>

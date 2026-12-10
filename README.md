@@ -4,7 +4,7 @@
 > Ready-to-Move 3 BHK King Size Homes • 260 Sq. Yd. • 3 Master Bedrooms
 
 - **Official Email:** `diwaliskyz.official@gmail.com`
-- **Booking & WhatsApp:** `+91 99984 09309`
+- **Booking & WhatsApp:** `999 8 409 309`
 - **Site Address:** Beside Tragad Underpass, Off. S.P. Ring Road, Nr. Ratna Paradise, Vaishnodevi Circle, Ahmedabad - 382421, Gujarat
 - **Gujarat RERA:** `PR/GJ/AHMEDABAD/AHMEDABAD CITY/AUDA/RAA12641/161123`
 

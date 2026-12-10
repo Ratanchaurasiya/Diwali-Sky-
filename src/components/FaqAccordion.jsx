@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Plus, Minus, ArrowRight } from 'lucide-react';
 import TypewriterTitle from './TypewriterTitle';
-import { DIWALI_SKYZ_FAQS } from '../data/diwaliSkyzData';
+import { MotionItem } from './MotionPrimitives';
+import { DIWALI_SKYZ_FAQS, PROJECT_INFO } from '../data/diwaliSkyzData';
 
 const FaqAccordion = () => {
   const [openIndex, setOpenIndex] = useState(0);
@@ -11,56 +13,81 @@ const FaqAccordion = () => {
   };
 
   return (
-    <section id="faq" className="py-24 relative bg-[#FAF9F6] border-t border-[#DEDAD2]">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 space-y-14">
-        <div className="text-center max-w-3xl mx-auto space-y-4">
-          <span className="text-[11px] font-sans font-bold uppercase tracking-[0.25em] text-[#B69B65] block">
-            PROJECT INFORMATION
+    <section id="faq" className="py-20 sm:py-24 relative bg-[#f3f5fa] border-t border-[#d8deeb]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
+        {/* Left Sticky Intro */}
+        <div className="lg:col-span-5 lg:sticky lg:top-28 space-y-5">
+          <span className="editorial-eyebrow text-[11px] font-sans font-bold uppercase tracking-[0.25em] text-[#c49a52]">
+            FREQUENTLY ASKED QUESTIONS
           </span>
           <TypewriterTitle
             as="h2"
-            className="text-3xl sm:text-4xl lg:text-5xl font-serif font-bold text-[#171717] tracking-tight block"
+            className="text-3xl sm:text-4xl lg:text-5xl font-serif font-bold text-[#181a2f] tracking-tight block leading-[1.08]"
           >
-            Frequently Asked <span className="text-[#B69B65]">Questions</span>
+            Good To Know <span className="italic text-[#c49a52]">Before You Visit</span>
           </TypewriterTitle>
-          <div className="w-12 h-px bg-[#B69B65] mx-auto" />
-          <p className="text-[#5C5852] text-sm sm:text-base font-light leading-relaxed">
-            Clear answers regarding DIWALI SKYZ configurations, pure residential status, RERA registration, and site visit scheduling.
+          <p className="text-[#4b516b] text-sm sm:text-base font-light leading-relaxed max-w-md">
+            Clear answers regarding DIWALI SKYZ configurations, pure residential status, RERA registration, and site visit scheduling. Can&apos;t find what you need? Our team is a message away.
           </p>
+          <div className="pt-1">
+            <a
+              href={PROJECT_INFO.contact.whatsappHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-full bg-[#22233b] hover:bg-[#c49a52] text-white text-xs font-semibold uppercase tracking-[0.18em] transition-all hover:-translate-y-0.5 shadow-sm"
+            >
+              <span>Ask on WhatsApp</span>
+              <ArrowRight className="w-4 h-4" />
+            </a>
+          </div>
         </div>
 
-        <div className="space-y-3.5">
+        {/* Right Editorial Hairline Accordion with Motion */}
+        <div className="lg:col-span-7 border-t border-[#d8deeb]">
           {DIWALI_SKYZ_FAQS.map((faq, index) => {
             const isOpen = openIndex === index;
             return (
-              <div
+              <MotionItem
                 key={index}
-                className="bg-white border border-[#DEDAD2] overflow-hidden transition-colors hover:border-[#B69B65]/60"
+                delay={index * 0.04}
+                className="border-b border-[#d8deeb] transition-colors"
               >
                 <button
                   type="button"
                   onClick={() => toggleFaq(index)}
-                  className="w-full flex items-center justify-between p-6 text-left hover:bg-[#FAF9F6] transition-colors focus:outline-none cursor-pointer"
+                  className="w-full flex items-center justify-between py-6 text-left group focus:outline-none cursor-pointer gap-4"
                   aria-expanded={isOpen}
                 >
-                  <span className="text-base sm:text-lg font-serif font-bold text-[#171717] pr-4">
+                  <span className="text-lg sm:text-xl font-serif font-semibold text-[#181a2f] group-hover:text-[#c49a52] transition-colors">
                     {faq.question}
                   </span>
-                  <div
-                    className={`w-7 h-7 bg-[#FAF9F6] border border-[#DEDAD2] flex items-center justify-center shrink-0 transform transition-transform duration-300 ${
-                      isOpen ? 'rotate-180 bg-[#B69B65] text-white border-[#B69B65]' : 'text-[#B69B65]'
+                  <span
+                    className={`w-9 h-9 rounded-full border flex items-center justify-center shrink-0 transition-all duration-300 ${
+                      isOpen
+                        ? 'bg-[#22233b] border-[#22233b] text-[#e3c383]'
+                        : 'bg-white border-[#d8deeb] text-[#181a2f] group-hover:border-[#c49a52]'
                     }`}
                   >
-                    <ChevronDown className="w-4 h-4" />
-                  </div>
+                    {isOpen ? <Minus className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                  </span>
                 </button>
 
-                {isOpen && (
-                  <div className="px-6 pb-6 pt-3 text-xs sm:text-sm text-[#5C5852] font-light leading-relaxed border-t border-[#DEDAD2] animate-fadeIn">
-                    {faq.answer}
-                  </div>
-                )}
-              </div>
+                <AnimatePresence initial={false}>
+                  {isOpen && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <div className="pb-6 pr-8 text-xs sm:text-sm text-[#4b516b] font-light leading-relaxed">
+                        {faq.answer}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </MotionItem>
             );
           })}
         </div>

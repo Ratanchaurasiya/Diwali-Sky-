@@ -1,23 +1,28 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { ZoomIn, ZoomOut, RotateCcw, Maximize2, X, Check, Compass, Download } from 'lucide-react';
-import TypewriterTitle from './TypewriterTitle';
-import { FLOOR_PLANS, PROJECT_INFO } from '../data/diwaliSkyzData';
+import { ZoomIn, ZoomOut, RotateCcw, Maximize2, X, ArrowUpRight, FileText, Loader2, ImageOff } from 'lucide-react';
+import { MotionCard, ScrollScaleFrame } from './MotionPrimitives';
+import { FLOOR_PLANS } from '../data/diwaliSkyzData';
 
-export default function FloorPlansSection() {
+export default function FloorPlansSection({ onOpenBrochure }) {
   const [activePlanId, setActivePlanId] = useState(FLOOR_PLANS[0].id);
   const [zoom, setZoom] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [planStatus, setPlanStatus] = useState('loading');
+  const [retryCount, setRetryCount] = useState(0);
 
   const activePlan = FLOOR_PLANS.find((p) => p.id === activePlanId) || FLOOR_PLANS[0];
+  const imgSrc = retryCount > 0 ? `${activePlan.image}?retry=${retryCount}` : activePlan.image;
 
   const handlePlanChange = (id) => {
+    if (id === activePlanId) return;
     setActivePlanId(id);
     setZoom(1);
+    setPlanStatus('loading');
   };
 
   useEffect(() => {
-    if (!isFullscreen) return;
+    if (!isFullscreen) return undefined;
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (e) => {
@@ -31,168 +36,152 @@ export default function FloorPlansSection() {
   }, [isFullscreen]);
 
   return (
-    <section id="floor-plans" className="py-24 relative bg-white border-t border-[#DEDAD2]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 space-y-12">
-        {/* Header */}
-        <div className="text-center max-w-3xl mx-auto space-y-4">
-          <span className="text-[11px] font-sans font-bold uppercase tracking-[0.25em] text-[#B69B65] block">
-            OFFICIAL BROCHURE FLOOR PLANS
-          </span>
-          <TypewriterTitle
-            as="h2"
-            className="text-3xl sm:text-4xl lg:text-5xl font-serif font-bold text-[#171717] tracking-tight block"
-          >
-            Floor Plans & <span className="text-[#B69B65]">Apartment Details</span>
-          </TypewriterTitle>
-          <div className="w-12 h-px bg-[#B69B65] mx-auto" />
-          <p className="text-sm sm:text-base text-[#5C5852] font-light leading-relaxed">
-            Inspect the actual brochure-verified 3 BHK Unit Plan, Typical Two-Tower Layout, and Ground Floor Site Plan with interactive zoom and preview.
+    <section id="floor-plans" className="py-20 sm:py-28 relative bg-[#f3f5fa] border-t border-[#d8deeb]">
+      <div className="w-[min(1200px,calc(100%-32px))] sm:w-[min(1200px,calc(100%-48px))] mx-auto space-y-12">
+        {/* Reference Section Head */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+          <div>
+            <span className="editorial-eyebrow text-[12px] font-sans font-bold uppercase tracking-[0.24em] text-[#c49a52]">
+              Thoughtful Planning
+            </span>
+            <h2 className="font-serif font-semibold text-[clamp(36px,4.6vw,58px)] leading-[1.05] text-[#181a2f] mt-3.5 mb-0">
+              Floor plans &amp; <em className="italic text-[#c49a52] font-medium">apartment details</em>
+            </h2>
+          </div>
+          <p className="max-w-[440px] text-[#4b516b] text-sm sm:text-base m-0 leading-relaxed">
+            Explore the brochure-verified 3 BHK layout, room planning, and two-tower dimensions of your future home.
           </p>
         </div>
 
-        {/* Plan Selector Tabs */}
-        <div className="flex flex-wrap justify-center gap-2.5">
-          {FLOOR_PLANS.map((plan) => (
-            <button
-              key={plan.id}
-              type="button"
-              onClick={() => handlePlanChange(plan.id)}
-              className={`px-5 py-2.5 text-xs font-sans font-semibold uppercase tracking-[0.18em] transition-all cursor-pointer border ${
-                activePlanId === plan.id
-                  ? 'bg-[#B69B65] text-white border-[#B69B65]'
-                  : 'bg-[#FAF9F6] text-[#5C5852] border-[#DEDAD2] hover:text-[#171717]'
-              }`}
-            >
-              {plan.tabLabel}
-            </button>
-          ))}
-        </div>
-
-        {/* Main Viewer Card */}
-        <div className="border border-[#DEDAD2] bg-white shadow-sm overflow-hidden">
-          {/* Toolbar */}
-          <div className="p-4 sm:p-5 bg-[#FAF9F6] border-b border-[#DEDAD2] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 bg-white border border-[#DEDAD2] flex items-center justify-center text-[#B69B65] shrink-0">
-                <Compass className="w-4 h-4" />
+        {/* Exact Reference 2-Col Floor Grid with Scroll Scale */}
+        <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-8 lg:gap-[70px] items-center">
+          {/* Left Plan Card */}
+          <ScrollScaleFrame className="bg-white border border-[#d8deeb] rounded-[18px] p-4 sm:p-[18px] shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <div className="inline-flex flex-wrap gap-1 bg-[#f3f5fa] border border-[#d8deeb] rounded-full p-1" role="tablist" aria-label="Apartment plan selector">
+                {FLOOR_PLANS.map((plan) => (
+                  <button
+                    key={plan.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={activePlanId === plan.id}
+                    onClick={() => handlePlanChange(plan.id)}
+                    className={`px-3.5 sm:px-4 py-2 rounded-full text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer ${
+                      activePlanId === plan.id
+                        ? 'bg-[#22233b] text-white'
+                        : 'text-[#646b86] hover:text-[#181a2f]'
+                    }`}
+                  >
+                    {plan.tabLabel}
+                  </button>
+                ))}
               </div>
-              <div>
-                <h3 className="text-base sm:text-lg font-serif font-bold text-[#171717]">
-                  {activePlan.title}
-                </h3>
-                <p className="text-xs text-[#77736C]">{activePlan.subtitle}</p>
-              </div>
-            </div>
 
-            {/* Zoom Controls */}
-            <div className="flex items-center gap-2 self-start sm:self-auto">
-              <button
-                type="button"
-                onClick={() => setZoom((z) => Math.max(1, Number((z - 0.25).toFixed(2))))}
-                disabled={zoom <= 1}
-                className="p-2 bg-white border border-[#DEDAD2] text-[#171717] hover:border-[#B69B65] disabled:opacity-40 cursor-pointer"
-                aria-label="Zoom out floor plan"
-              >
-                <ZoomOut className="w-4 h-4" />
-              </button>
-              <span className="px-2.5 py-1 bg-white border border-[#DEDAD2] text-xs font-semibold text-[#171717] min-w-[56px] text-center">
-                {Math.round(zoom * 100)}%
-              </span>
-              <button
-                type="button"
-                onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.25).toFixed(2))))}
-                disabled={zoom >= 2.5}
-                className="p-2 bg-white border border-[#DEDAD2] text-[#171717] hover:border-[#B69B65] disabled:opacity-40 cursor-pointer"
-                aria-label="Zoom in floor plan"
-              >
-                <ZoomIn className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setZoom(1)}
-                className="p-2 bg-white border border-[#DEDAD2] text-[#171717] hover:border-[#B69B65] cursor-pointer"
-                aria-label="Reset zoom"
-              >
-                <RotateCcw className="w-4 h-4" />
-              </button>
               <button
                 type="button"
                 onClick={() => setIsFullscreen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#171717] text-white text-xs font-semibold uppercase tracking-wider hover:bg-[#B69B65] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#d8deeb] bg-[#f3f5fa] hover:border-[#c49a52] text-xs font-semibold text-[#181a2f] transition-colors cursor-pointer"
+                aria-label="Zoom fullscreen floor plan"
               >
-                <Maximize2 className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Preview Fullscreen</span>
+                <Maximize2 className="w-3.5 h-3.5 text-[#c49a52]" />
+                <span>Zoom</span>
               </button>
             </div>
-          </div>
 
-          {/* Plan Canvas + Details */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-0">
-            {/* Left: Official Brochure Plan Image with Zoom & Scroll */}
-            <div className="lg:col-span-8 bg-[#FAF9F6] border-b lg:border-b-0 lg:border-r border-[#DEDAD2] p-4 sm:p-6 overflow-auto max-h-[540px] flex items-center justify-center">
-              <img
-                src={activePlan.image}
-                alt={activePlan.title}
-                loading="lazy"
-                decoding="async"
-                style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
-                className="max-w-full max-h-[480px] object-contain transition-transform duration-200 bg-white border border-[#DEDAD2] shadow-sm"
-              />
+            <button
+              type="button"
+              onClick={() => setIsFullscreen(true)}
+              className="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-[#f8faff] block cursor-zoom-in focus:outline-none"
+            >
+              {planStatus === 'loading' && (
+                <div className="absolute inset-0 bg-[#f8faff] flex items-center justify-center z-10">
+                  <Loader2 className="w-6 h-6 text-[#c49a52] animate-spin" />
+                </div>
+              )}
+
+              {planStatus === 'error' ? (
+                <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center space-y-2.5">
+                  <ImageOff className="w-7 h-7 text-[#646b86]" />
+                  <span className="text-xs text-[#646b86]">Could not load blueprint.</span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPlanStatus('loading');
+                      setRetryCount((c) => c + 1);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#22233b] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Retry</span>
+                  </button>
+                </div>
+              ) : (
+                <img
+                  key={imgSrc}
+                  src={imgSrc}
+                  alt={activePlan.title}
+                  loading="eager"
+                  decoding="async"
+                  onLoad={() => setPlanStatus('loaded')}
+                  onError={() => setPlanStatus('error')}
+                  className={`w-full h-full object-contain transition-opacity duration-300 ${
+                    planStatus === 'loaded' ? 'opacity-100' : 'opacity-0'
+                  }`}
+                />
+              )}
+            </button>
+
+            <small className="block text-center text-[#646b86] text-xs mt-3">
+              {activePlan.subtitle} — click drawing for interactive zoom
+            </small>
+          </ScrollScaleFrame>
+
+          {/* Right Room Details Panel */}
+          <div>
+            <span className="editorial-eyebrow text-[12px] font-sans font-bold uppercase tracking-[0.24em] text-[#c49a52]">
+              Verified Brochure Dimensions
+            </span>
+            <h3 className="font-serif font-semibold text-[clamp(32px,3.4vw,44px)] leading-[1.08] text-[#181a2f] mt-3.5 mb-2.5">
+              {activePlan.title}
+            </h3>
+            <p className="text-sm sm:text-base text-[#4b516b] leading-relaxed m-0">
+              A spacious and functional 260 Sq. Yd. corner-flat layout designed to bring privacy and comfort to every family member.
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 my-7">
+              {activePlan.roomDimensions.slice(0, 6).map((dim, idx) => (
+                <MotionCard
+                  key={dim.label}
+                  delay={idx * 0.04}
+                  hoverY={-3}
+                  className="bg-white border border-[#d8deeb] hover:border-[#c49a52] rounded-xl px-[18px] py-4 transition-colors"
+                >
+                  <span className="block text-[11px] uppercase tracking-[0.14em] text-[#646b86] mb-0.5">
+                    {dim.label}
+                  </span>
+                  <strong className="text-base font-semibold text-[#181a2f]">{dim.size}</strong>
+                </MotionCard>
+              ))}
             </div>
 
-            {/* Right: Exact Brochure Dimensions & Highlights */}
-            <div className="lg:col-span-4 p-6 sm:p-8 bg-white flex flex-col justify-between space-y-6">
-              <div className="space-y-5">
-                <div className="border-b border-[#DEDAD2] pb-3">
-                  <span className="text-[10px] font-sans font-bold uppercase tracking-[0.22em] text-[#B69B65] block">
-                    VERIFIED BROCHURE DIMENSIONS
-                  </span>
-                  <h4 className="text-lg font-serif font-bold text-[#171717] mt-1">
-                    Room & Layout Schedule
-                  </h4>
-                </div>
+            <div className="flex flex-wrap gap-3">
+              <a
+                href="#site-visit"
+                className="inline-flex items-center justify-center gap-2.5 px-[26px] py-[15px] rounded-full border border-[#22233b] bg-[#22233b] hover:bg-[#c49a52] hover:border-[#c49a52] text-white text-[13px] font-semibold tracking-[0.06em] transition-all hover:-translate-y-0.5 group"
+              >
+                <span>Request Floor Plan</span>
+                <ArrowUpRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+              </a>
 
-                <div className="grid grid-cols-2 gap-2.5">
-                  {activePlan.roomDimensions.map((dim) => (
-                    <div key={dim.label} className="p-3 bg-[#FAF9F6] border border-[#DEDAD2]">
-                      <span className="text-[10px] font-sans font-semibold uppercase text-[#77736C] block">
-                        {dim.label}
-                      </span>
-                      <span className="text-xs sm:text-sm font-serif font-bold text-[#171717] mt-0.5 block">
-                        {dim.size}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="space-y-2 pt-1">
-                  <span className="text-[10px] font-sans font-bold uppercase tracking-wider text-[#77736C] block">
-                    Key Architectural Highlights
-                  </span>
-                  <div className="space-y-2">
-                    {activePlan.highlights.map((h, i) => (
-                      <div key={i} className="flex items-start gap-2 text-xs text-[#3D3A35]">
-                        <Check className="w-3.5 h-3.5 text-[#B69B65] shrink-0 mt-0.5" />
-                        <span>{h}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-4 border-t border-[#DEDAD2] space-y-2.5">
-                <a
-                  href={PROJECT_INFO.media.brochureLocalPdf}
-                  download="DIWALI-SKYZ-Official-Brochure.pdf"
-                  className="w-full py-3 bg-[#B69B65] text-white text-xs font-semibold uppercase tracking-[0.18em] flex items-center justify-center gap-2 hover:bg-[#A38854] transition-colors"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>Download Brochure (PDF)</span>
-                </a>
-                <p className="text-[10px] text-[#77736C] text-center">
-                  Dimensions shown directly from the official DIWALI SKYZ brochure.
-                </p>
-              </div>
+              <button
+                type="button"
+                onClick={() => onOpenBrochure && onOpenBrochure()}
+                className="inline-flex items-center justify-center gap-2.5 px-[26px] py-[15px] rounded-full border border-[#d8deeb] bg-white hover:border-[#22233b] text-[#181a2f] text-[13px] font-semibold tracking-[0.06em] transition-colors cursor-pointer"
+              >
+                <FileText className="w-4 h-4" />
+                <span>Get Brochure</span>
+              </button>
             </div>
           </div>
         </div>
@@ -211,21 +200,21 @@ export default function FloorPlansSection() {
             aria-label={`${activePlan.title} Fullscreen Preview`}
           >
             <div
-              className="relative w-full max-w-6xl bg-white border border-[#DEDAD2] shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+              className="relative w-full max-w-6xl rounded-2xl bg-white border border-[#d8deeb] shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between px-5 py-3.5 bg-[#FAF9F6] border-b border-[#DEDAD2]">
+              <div className="flex items-center justify-between px-5 py-3.5 bg-[#f3f5fa] border-b border-[#d8deeb]">
                 <div>
-                  <span className="text-[10px] font-sans font-bold uppercase tracking-[0.2em] text-[#B69B65] block">
+                  <span className="text-[10px] font-sans font-bold uppercase tracking-[0.2em] text-[#c49a52] block">
                     DIWALI SKYZ • BROCHURE LAYOUT
                   </span>
-                  <h4 className="text-base font-serif font-bold text-[#171717]">{activePlan.title}</h4>
+                  <h4 className="text-base font-serif font-bold text-[#181a2f]">{activePlan.title}</h4>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => setZoom((z) => Math.max(1, Number((z - 0.25).toFixed(2))))}
-                    className="p-2 bg-white border border-[#DEDAD2] text-[#171717] hover:border-[#B69B65] cursor-pointer"
+                    className="p-2 bg-white border border-[#d8deeb] text-[#181a2f] hover:border-[#c49a52] cursor-pointer"
                     aria-label="Zoom out"
                   >
                     <ZoomOut className="w-4 h-4" />
@@ -234,7 +223,7 @@ export default function FloorPlansSection() {
                   <button
                     type="button"
                     onClick={() => setZoom((z) => Math.min(3, Number((z + 0.25).toFixed(2))))}
-                    className="p-2 bg-white border border-[#DEDAD2] text-[#171717] hover:border-[#B69B65] cursor-pointer"
+                    className="p-2 bg-white border border-[#d8deeb] text-[#181a2f] hover:border-[#c49a52] cursor-pointer"
                     aria-label="Zoom in"
                   >
                     <ZoomIn className="w-4 h-4" />
@@ -242,16 +231,16 @@ export default function FloorPlansSection() {
                   <button
                     type="button"
                     onClick={() => setIsFullscreen(false)}
-                    className="p-2 bg-[#171717] text-white hover:bg-[#B69B65] cursor-pointer ml-2"
+                    className="p-2 bg-[#22233b] text-white hover:bg-[#c49a52] cursor-pointer ml-2"
                     aria-label="Close fullscreen preview"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
               </div>
-              <div className="flex-1 overflow-auto p-6 bg-[#FAF9F6] flex items-center justify-center">
+              <div className="flex-1 overflow-auto p-6 bg-[#f3f5fa] flex items-center justify-center">
                 <img
-                  src={activePlan.image}
+                  src={imgSrc}
                   alt={activePlan.title}
                   style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
                   className="max-w-full max-h-[75vh] object-contain transition-transform duration-200 bg-white"

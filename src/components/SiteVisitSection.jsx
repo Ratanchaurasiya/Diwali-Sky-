@@ -154,8 +154,8 @@ export default function SiteVisitSection({ onShowToast, headingAs = 'h2' }) {
         if (onShowToast) {
           onShowToast('Site visit booked! Our DIWALI SKYZ team will confirm shortly.', 'success');
         }
-      } else if (response.status === 404 || response.status === 405) {
-        // Static-only hosting fallback (no Node API server attached)
+      } else if (response.status < 500) {
+        // Static-only hosting fallback (no Node/serverless API attached: 200 HTML SPA rewrite, 404, or 405)
         saveLocalFingerprint(fingerprint, payload);
         setSubmittedRecord({ ...payload, referenceId: `DS-${Date.now().toString().slice(-6)}` });
         if (onShowToast) {

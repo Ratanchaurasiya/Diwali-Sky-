@@ -23,7 +23,7 @@ export default function SiteVisitSection({ onShowToast, headingAs = 'h2' }) {
     mobile: '',
     email: '',
     visitDate: todayIso,
-    visitTime: '11:00 AM – 01:00 PM',
+    unitPreference: '3 BHK',
     budget: '1.10 Cr',
     message: '',
   });
@@ -55,8 +55,8 @@ export default function SiteVisitSection({ onShowToast, headingAs = 'h2' }) {
       nextErrors.visitDate = 'Site visit date cannot be in the past.';
     }
 
-    if (!formData.visitTime) {
-      nextErrors.visitTime = 'Please select a preferred time slot.';
+    if (!formData.unitPreference) {
+      nextErrors.unitPreference = 'Please select your unit preference.';
     }
 
     if (!String(formData.budget || '').trim()) {
@@ -95,7 +95,7 @@ export default function SiteVisitSection({ onShowToast, headingAs = 'h2' }) {
       formData.fullName ? `Name: ${formData.fullName.trim()}` : null,
       formData.mobile ? `Mobile: ${formData.mobile.trim()}` : null,
       formData.visitDate ? `Preferred Date: ${formData.visitDate}` : null,
-      formData.visitTime ? `Preferred Time: ${formData.visitTime}` : null,
+      formData.unitPreference ? `Unit Preference: ${formData.unitPreference}` : null,
       formData.budget ? `Budget: ${formData.budget}` : null,
       formData.message ? `Message: ${formData.message.trim()}` : null,
     ]
@@ -115,10 +115,10 @@ export default function SiteVisitSection({ onShowToast, headingAs = 'h2' }) {
       return;
     }
 
-    const fingerprint = `${mobileNormalized}|${formData.visitDate}|${formData.visitTime}`;
+    const fingerprint = `${mobileNormalized}|${formData.visitDate}|${formData.unitPreference}`;
     if (isDuplicateLocal(fingerprint)) {
       const dupMsg =
-        'A site visit request with this mobile number and date/time slot was already submitted. Call 999 8 409 309 to modify your appointment.';
+        'A site visit request with this mobile number, date, and unit preference was already submitted. Call 999 8 409 309 to modify your appointment.';
       setSubmitError(dupMsg);
       if (onShowToast) onShowToast(dupMsg, 'error');
       return;
@@ -131,7 +131,7 @@ export default function SiteVisitSection({ onShowToast, headingAs = 'h2' }) {
       mobile: `+91${mobileNormalized}`,
       email: formData.email.trim(),
       visitDate: formData.visitDate,
-      visitTime: formData.visitTime,
+      unitPreference: formData.unitPreference,
       budget: formData.budget,
       message: formData.message.trim(),
     };
@@ -411,22 +411,22 @@ export default function SiteVisitSection({ onShowToast, headingAs = 'h2' }) {
                     </div>
 
                     <div className="space-y-1.5">
-                      <label htmlFor="sv-time" className="text-xs font-semibold uppercase tracking-wider text-[#4b516b] block">
-                        Preferred Time *
+                      <label htmlFor="sv-preference" className="text-xs font-semibold uppercase tracking-wider text-[#4b516b] block">
+                        Unit Preference *
                       </label>
                       <select
-                        id="sv-time"
-                        value={formData.visitTime}
-                        onChange={(e) => setFormData({ ...formData, visitTime: e.target.value })}
+                        id="sv-preference"
+                        value={formData.unitPreference}
+                        onChange={(e) => {
+                          setFormData({ ...formData, unitPreference: e.target.value });
+                          if (errors.unitPreference) setErrors({ ...errors, unitPreference: '' });
+                        }}
                         className="w-full rounded-xl bg-[#f3f5fa] border border-[#d8deeb] px-4 py-3 text-sm text-[#181a2f] focus:outline-none focus:border-[#c49a52] focus:bg-white cursor-pointer transition-colors"
                       >
-                        <option value="10:00 AM – 11:00 AM">10:00 AM – 11:00 AM</option>
-                        <option value="11:00 AM – 01:00 PM">11:00 AM – 01:00 PM</option>
-                        <option value="01:00 PM – 03:00 PM">01:00 PM – 03:00 PM</option>
-                        <option value="03:00 PM – 05:00 PM">03:00 PM – 05:00 PM</option>
-                        <option value="05:00 PM – 07:00 PM">05:00 PM – 07:00 PM</option>
+                        <option value="3 BHK">3 BHK</option>
+                        <option value="Penthouse">Penthouse</option>
                       </select>
-                      {errors.visitTime && <p className="text-[11px] text-red-600">{errors.visitTime}</p>}
+                      {errors.unitPreference && <p className="text-[11px] text-red-600">{errors.unitPreference}</p>}
                     </div>
                   </div>
 
@@ -480,7 +480,8 @@ export default function SiteVisitSection({ onShowToast, headingAs = 'h2' }) {
                       </h4>
                       <p className="text-xs sm:text-sm text-[#4b516b] max-w-md mx-auto leading-relaxed">
                         Thank you, <strong className="text-[#181a2f]">{submittedRecord.fullName}</strong>. Your visit to <strong className="text-[#181a2f]">DIWALI SKYZ</strong> on{' '}
-                        <strong className="text-[#c49a52]">{submittedRecord.visitDate}</strong> ({submittedRecord.visitTime}) with budget preference{' '}
+                        <strong className="text-[#c49a52]">{submittedRecord.visitDate}</strong> for{' '}
+                        <strong className="text-[#181a2f]">{submittedRecord.unitPreference}</strong> with budget preference{' '}
                         <strong className="text-[#181a2f]">{submittedRecord.budget}</strong> has been registered.
                       </p>
                     </div>

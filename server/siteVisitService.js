@@ -62,7 +62,7 @@ export async function handleSiteVisitPost(req, res, rootDir = process.cwd()) {
     const mobileNormalized = normalizeIndianMobile(body.mobile);
     const email = String(body.email || '').trim().toLowerCase().slice(0, 160);
     const visitDate = String(body.visitDate || '').trim();
-    const visitTime = String(body.visitTime || '').trim().slice(0, 60);
+    const unitPreference = String(body.unitPreference || body.visitTime || '').trim().slice(0, 60);
     const budget = String(body.budget || '').trim().slice(0, 80);
     const message = String(body.message || '').trim().slice(0, 1000);
 
@@ -84,10 +84,16 @@ export async function handleSiteVisitPost(req, res, rootDir = process.cwd()) {
         message: 'Please provide a valid email address.',
       });
     }
-    if (!isValidIsoDate(visitDate) || !visitTime) {
+    if (!isValidIsoDate(visitDate)) {
       return sendJsonResponse(res, 400, {
         success: false,
-        message: 'Please select a valid preferred visit date and time.',
+        message: 'Please select a valid preferred visit date.',
+      });
+    }
+    if (!unitPreference) {
+      return sendJsonResponse(res, 400, {
+        success: false,
+        message: 'Please select your unit preference.',
       });
     }
     if (!budget) {
@@ -98,7 +104,7 @@ export async function handleSiteVisitPost(req, res, rootDir = process.cwd()) {
     }
 
     const { dataDir, enquiriesFile } = getSiteVisitPaths(rootDir);
-    const fingerprint = `${mobileNormalized}|${visitDate}|${visitTime}`;
+    const fingerprint = `${mobileNormalized}|${visitDate}|${unitPreference}`;
     const existing = await readJsonlRecords(enquiriesFile);
     const now = Date.now();
     const cutoff = now - DUPLICATE_WINDOW_MS;
@@ -115,7 +121,7 @@ export async function handleSiteVisitPost(req, res, rootDir = process.cwd()) {
       return sendJsonResponse(res, 409, {
         success: false,
         message:
-          'A site visit request for this mobile number and slot was already submitted. Call 999 8 409 309 to update your visit.',
+          'A site visit request for this mobile number, date, and unit preference was already submitted. Call 999 8 409 309 to update your visit.',
       });
     }
 
@@ -128,7 +134,7 @@ export async function handleSiteVisitPost(req, res, rootDir = process.cwd()) {
       mobile: `+91${mobileNormalized}`,
       email,
       visitDate,
-      visitTime,
+      unitPreference,
       budget,
       message,
       fingerprint,
@@ -222,14 +228,20 @@ export async function handleSiteVisitsList(req, res, url, rootDir = process.cwd(
       'mobile',
       'email',
       'visitDate',
-      'visitTime',
+      'unitPreference',
       'budget',
       'message',
       'createdAt',
     ];
     const csvRows = [
       headers.join(','),
-      ...siteVisits.map((row) => headers.map((key) => escapeCsvCell(row[key])).join(',')),
+      ...siteVisits.map((row) =>
+        headers
+          .map((key) =>
+            escapeCsvCell(key === 'unitPreference' ? row.unitPreference || row.visitTime : row[key])
+          )
+          .join(',')
+      ),
     ];
     res.writeHead(200, {
       'Content-Type': 'text/csv; charset=utf-8',

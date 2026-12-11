@@ -45,9 +45,7 @@ export default function HomePage({ onShowToast, onOpenBrochure, onOpenOfferVideo
       </ScrollReveal>
 
       {/* 7. Interactive 360° Virtual Tour (Google Maps Street View) */}
-      <ScrollReveal>
-        <VirtualTour360Section />
-      </ScrollReveal>
+      <VirtualTour360Section />
 
       {/* 8. Location Advantages & Interactive Google Map */}
       <ScrollReveal>

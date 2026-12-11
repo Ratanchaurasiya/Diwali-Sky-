@@ -10,7 +10,6 @@ import {
   RotateCcw,
   ZoomIn,
 } from 'lucide-react';
-import { ScrollScaleFrame } from './MotionPrimitives';
 import { PROJECT_INFO } from '../data/diwaliSkyzData';
 
 export default function VirtualTour360Section() {
@@ -125,14 +124,14 @@ export default function VirtualTour360Section() {
           </div>
         </div>
 
-        {/* Full-Width Immersive Street View Card with Scroll Scale */}
-        <ScrollScaleFrame className="bg-[#f3f5fa] border border-[#d8deeb] rounded-[20px] p-3 sm:p-4 lg:p-5 shadow-sm space-y-4">
+        {/* Full-Width Immersive Street View Card */}
+        <div className="bg-[#f3f5fa] border border-[#d8deeb] rounded-[20px] p-3 sm:p-4 lg:p-5 shadow-sm space-y-4">
           <div
             ref={viewerContainerRef}
             className={
               isModalFullscreen
                 ? 'fixed inset-0 z-[150] bg-[#16182c] flex flex-col'
-                : 'relative w-full h-[380px] sm:h-[480px] lg:h-[560px] rounded-[14px] overflow-hidden bg-[#16182c]'
+                : 'relative w-full h-[380px] sm:h-[480px] lg:h-[560px] rounded-[14px] overflow-hidden bg-white border border-[#d8deeb]'
             }
           >
             {isModalFullscreen && (
@@ -169,7 +168,7 @@ export default function VirtualTour360Section() {
                   setIsLoading(false);
                   setHasError(true);
                 }}
-                className="w-full h-full border-0 flex-1 touch-pan-x touch-pan-y"
+                className="w-full h-full border-0 block flex-1 touch-pan-x touch-pan-y"
               />
             )}
 
@@ -288,7 +287,7 @@ export default function VirtualTour360Section() {
               </a>
             </div>
           </div>
-        </ScrollScaleFrame>
+        </div>
       </div>
     </section>
   );

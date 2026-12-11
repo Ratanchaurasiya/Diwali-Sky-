@@ -2,7 +2,7 @@
 // Run `npm run build` first, then `node server.js` (PM2 does this via nimbus.yaml).
 import { createServer } from 'node:http';
 import { createReadStream, existsSync } from 'node:fs';
-import { appendFile, mkdir, readFile, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createGzip } from 'node:zlib';
@@ -11,12 +11,13 @@ import {
   handleBrochureEnquiriesList,
   handleBrochureEnquiryPost,
 } from './server/brochureService.js';
+import { sendJsonResponse } from './server/httpUtils.js';
+import { getClientIp, logError, logInfo, logSecurityEvent } from './server/logger.js';
+import { handleSiteVisitPost, handleSiteVisitsList } from './server/siteVisitService.js';
 
 const BASE_DIR = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const ROOT = join(BASE_DIR, 'dist');
 const INDEX = join(ROOT, 'index.html');
-const DATA_DIR = join(BASE_DIR, 'data');
-const ENQUIRIES_FILE = join(DATA_DIR, 'site-visits.jsonl');
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '127.0.0.1';
 
@@ -41,270 +42,262 @@ const TYPES = {
 };
 const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.json', '.xml', '.txt', '.svg']);
 
+const HTML_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob: https:",
+  "media-src 'self' blob:",
+  "frame-src 'self' https://www.google.com https://maps.google.com https://drive.google.com https://*.google.com",
+  "connect-src 'self'",
+  "object-src 'self'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'",
+].join('; ');
+
 if (!existsSync(INDEX)) {
   console.error(`Build not found: ${INDEX}. Run "npm run build" before starting the server.`);
   process.exit(1);
 }
 
-async function isFile(path) {
+async function isFile(filePath) {
   try {
-    return (await stat(path)).isFile();
+    return (await stat(filePath)).isFile();
   } catch {
     return false;
   }
 }
 
-function sendText(res, status, message) {
-  res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8' });
+function sendText(res, status, message, extraHeaders = {}) {
+  res.writeHead(status, {
+    'Content-Type': 'text/plain; charset=utf-8',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    ...extraHeaders,
+  });
   res.end(message);
 }
 
-function sendJson(res, status, data) {
-  res.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
+function pipeStaticStream(filePath, res, options = undefined, useGzip = false) {
+  const stream = createReadStream(filePath, options);
+  const cleanup = () => {
+    if (!stream.destroyed) stream.destroy();
+  };
+
+  stream.on('error', (err) => {
+    logError(BASE_DIR, 'STATIC_STREAM_ERROR', { error: err.message });
+    res.destroy();
   });
-  res.end(JSON.stringify(data));
-}
+  res.on('close', cleanup);
 
-function normalizeIndianMobile(raw) {
-  const digits = String(raw || '').replace(/\D/g, '');
-  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
-  if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
-  return digits;
-}
-
-async function readJsonBody(req, limitBytes = 16384) {
-  return new Promise((resolveBody, rejectBody) => {
-    let size = 0;
-    const chunks = [];
-    req.on('data', (chunk) => {
-      size += chunk.length;
-      if (size > limitBytes) {
-        rejectBody(new Error('Request payload too large.'));
-        req.destroy();
-        return;
-      }
-      chunks.push(chunk);
+  if (useGzip) {
+    const gzipStream = createGzip();
+    gzipStream.on('error', (err) => {
+      logError(BASE_DIR, 'GZIP_STREAM_ERROR', { error: err.message });
+      cleanup();
+      res.destroy();
     });
-    req.on('end', () => {
-      try {
-        const text = Buffer.concat(chunks).toString('utf8');
-        resolveBody(JSON.parse(text || '{}'));
-      } catch {
-        rejectBody(new Error('Invalid JSON payload.'));
-      }
-    });
-    req.on('error', rejectBody);
-  });
-}
-
-async function isDuplicateVisit(fingerprint) {
-  try {
-    if (!existsSync(ENQUIRIES_FILE)) return false;
-    const content = await readFile(ENQUIRIES_FILE, 'utf8');
-    const cutoff = Date.now() - 24 * 60 * 60 * 1000;
-    const lines = content.trim().split('\n').filter(Boolean);
-    for (let i = lines.length - 1; i >= 0; i--) {
-      const record = JSON.parse(lines[i]);
-      if (record.ts && record.ts < cutoff) break;
-      if (record.fingerprint === fingerprint) return true;
-    }
-    return false;
-  } catch {
-    return false;
-  }
-}
-
-async function handleSiteVisitPost(req, res) {
-  try {
-    const body = await readJsonBody(req);
-    const fullName = String(body.fullName || '').trim();
-    const mobileNormalized = normalizeIndianMobile(body.mobile);
-    const email = String(body.email || '').trim();
-    const visitDate = String(body.visitDate || '').trim();
-    const visitTime = String(body.visitTime || '').trim();
-    const budget = String(body.budget || '').trim().slice(0, 80);
-    const message = String(body.message || '').trim().slice(0, 1000);
-
-    if (fullName.length < 2) {
-      return sendJson(res, 400, { success: false, message: 'Please provide your full name.' });
-    }
-    if (!/^[6-9]\d{9}$/.test(mobileNormalized)) {
-      return sendJson(res, 400, { success: false, message: 'Please provide a valid 10-digit Indian mobile number.' });
-    }
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return sendJson(res, 400, { success: false, message: 'Please provide a valid email address.' });
-    }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(visitDate) || !visitTime) {
-      return sendJson(res, 400, { success: false, message: 'Please select a valid preferred visit date and time.' });
-    }
-    if (!budget) {
-      return sendJson(res, 400, { success: false, message: 'Please select a preferred budget.' });
-    }
-
-    const fingerprint = `${mobileNormalized}|${visitDate}|${visitTime}`;
-    if (await isDuplicateVisit(fingerprint)) {
-      return sendJson(res, 409, {
-        success: false,
-        message:
-          'A site visit request for this mobile number and slot was already submitted. Call 999 8 409 309 to update your visit.',
-      });
-    }
-
-    await mkdir(DATA_DIR, { recursive: true });
-    const referenceId = `DS-${Date.now().toString(36).toUpperCase()}`;
-    const entry = {
-      referenceId,
-      project: 'DIWALI SKYZ',
-      fullName,
-      mobile: `+91${mobileNormalized}`,
-      email,
-      visitDate,
-      visitTime,
-      budget,
-      message,
-      fingerprint,
-      ts: Date.now(),
-      createdAt: new Date().toISOString(),
-    };
-    await appendFile(ENQUIRIES_FILE, `${JSON.stringify(entry)}\n`, 'utf8');
-
-    return sendJson(res, 201, {
-      success: true,
-      referenceId,
-      message: 'Site visit request submitted successfully.',
-    });
-  } catch (err) {
-    return sendJson(res, 400, { success: false, message: err.message || 'Unable to process site visit request.' });
+    stream.pipe(gzipStream).pipe(res);
+  } else {
+    stream.pipe(res);
   }
 }
 
 const server = createServer(async (req, res) => {
+  const startedAt = Date.now();
   let parsedUrl;
   let pathname;
+
   try {
-    parsedUrl = new URL(req.url, 'http://localhost');
-    pathname = decodeURIComponent(parsedUrl.pathname);
-  } catch {
-    return sendText(res, 400, 'Bad Request');
-  }
+    try {
+      parsedUrl = new URL(req.url || '/', 'http://localhost');
+      pathname = decodeURIComponent(parsedUrl.pathname);
+    } catch {
+      logSecurityEvent(BASE_DIR, 'MALFORMED_REQUEST_URL', req);
+      return sendText(res, 400, 'Bad Request');
+    }
 
-  if (pathname === '/api/site-visit' && req.method === 'POST') {
-    return handleSiteVisitPost(req, res);
-  }
+    if (pathname === '/api/site-visit' && req.method === 'POST') {
+      return await handleSiteVisitPost(req, res, BASE_DIR);
+    }
 
-  if (pathname === '/api/brochure-enquiry' && req.method === 'POST') {
-    return handleBrochureEnquiryPost(req, res, BASE_DIR);
-  }
-
-  if (pathname === '/api/brochure/access' && (req.method === 'GET' || req.method === 'HEAD')) {
-    return handleBrochureAccessGet(req, res, parsedUrl, BASE_DIR);
-  }
-
-  if (
-    (pathname === '/api/brochure-enquiries' || pathname === '/api/admin/brochure-enquiries') &&
-    req.method === 'GET'
-  ) {
-    return handleBrochureEnquiriesList(req, res, parsedUrl, BASE_DIR);
-  }
-
-  if (pathname === '/api/health' && req.method === 'GET') {
-    return sendJson(res, 200, { status: 'ok', project: 'DIWALI SKYZ' });
-  }
-
-  if (pathname.startsWith('/api/')) {
-    return sendJson(res, 404, { success: false, message: 'API route not found.' });
-  }
-
-  if (
-    pathname === '/brochure' ||
-    pathname.startsWith('/brochure/') ||
-    pathname === '/private' ||
-    pathname.startsWith('/private/')
-  ) {
-    return sendJson(res, 403, {
-      success: false,
-      message: 'Direct access to brochure files is disabled. Please submit the brochure enquiry form.',
-    });
-  }
-
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
-    res.setHeader('Allow', 'GET, HEAD, POST');
-    return sendText(res, 405, 'Method Not Allowed');
-  }
-
-  let file = join(ROOT, pathname);
-  const insideRoot = file === ROOT || file.startsWith(ROOT + sep);
-  const hidden = pathname.split('/').some((part) => part.startsWith('.'));
-  if (!insideRoot || hidden || pathname.includes('\0')) return sendText(res, 404, 'Not Found');
-
-  if (!(await isFile(file))) {
     if (
-      pathname.startsWith('/assets/') ||
-      pathname.startsWith('/images/') ||
-      pathname.startsWith('/videos/') ||
-      pathname.startsWith('/brochure/') ||
-      TYPES[extname(pathname).toLowerCase()]
+      (pathname === '/api/site-visits' || pathname === '/api/admin/site-visits') &&
+      req.method === 'GET'
     ) {
+      return await handleSiteVisitsList(req, res, parsedUrl, BASE_DIR);
+    }
+
+    if (pathname === '/api/brochure-enquiry' && req.method === 'POST') {
+      return await handleBrochureEnquiryPost(req, res, BASE_DIR);
+    }
+
+    if (pathname === '/api/brochure/access' && (req.method === 'GET' || req.method === 'HEAD')) {
+      return await handleBrochureAccessGet(req, res, parsedUrl, BASE_DIR);
+    }
+
+    if (
+      (pathname === '/api/brochure-enquiries' || pathname === '/api/admin/brochure-enquiries') &&
+      req.method === 'GET'
+    ) {
+      return await handleBrochureEnquiriesList(req, res, parsedUrl, BASE_DIR);
+    }
+
+    if (pathname === '/api/health' && req.method === 'GET') {
+      return sendJsonResponse(res, 200, { status: 'ok', project: 'DIWALI SKYZ' });
+    }
+
+    if (pathname.startsWith('/api/')) {
+      return sendJsonResponse(res, 404, { success: false, message: 'API route not found.' });
+    }
+
+    if (
+      pathname === '/brochure' ||
+      pathname.startsWith('/brochure/') ||
+      pathname === '/private' ||
+      pathname.startsWith('/private/') ||
+      pathname === '/data' ||
+      pathname.startsWith('/data/') ||
+      pathname === '/server' ||
+      pathname.startsWith('/server/')
+    ) {
+      logSecurityEvent(BASE_DIR, 'PROTECTED_PATH_PROBE', req, { pathname });
+      return sendJsonResponse(res, 403, {
+        success: false,
+        message: 'Direct access to protected resources is disabled.',
+      });
+    }
+
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      return sendText(res, 405, 'Method Not Allowed', { Allow: 'GET, HEAD, POST' });
+    }
+
+    if (pathname.includes('\\') || pathname.includes('\0')) {
+      logSecurityEvent(BASE_DIR, 'BLOCKED_SUSPICIOUS_PATH', req, { pathname });
       return sendText(res, 404, 'Not Found');
     }
-    file = INDEX;
-  }
 
-  const ext = extname(file).toLowerCase();
-  const fileStat = await stat(file);
-  const headers = {
-    'Content-Type': TYPES[ext] || 'application/octet-stream',
-    'X-Content-Type-Options': 'nosniff',
-    'X-Frame-Options': 'SAMEORIGIN',
-    'Referrer-Policy': 'strict-origin-when-cross-origin',
-    'Accept-Ranges': 'bytes',
-    'Cache-Control':
-      file === INDEX
-        ? 'no-cache'
-        : file.startsWith(join(ROOT, 'assets') + sep)
-          ? 'public, max-age=31536000, immutable'
-          : 'public, max-age=604800',
-  };
-
-  // Support HTTP Range requests for smooth MP4 seeking
-  const range = req.headers.range;
-  if (range && req.method === 'GET' && ext === '.mp4') {
-    const match = /^bytes=(\d*)-(\d*)$/.exec(range);
-    if (match) {
-      const start = match[1] ? Number(match[1]) : 0;
-      const end = match[2] ? Math.min(Number(match[2]), fileStat.size - 1) : fileStat.size - 1;
-      if (start <= end && start < fileStat.size) {
-        res.writeHead(206, {
-          ...headers,
-          'Content-Range': `bytes ${start}-${end}/${fileStat.size}`,
-          'Content-Length': end - start + 1,
-        });
-        const stream = createReadStream(file, { start, end });
-        stream.on('error', () => res.destroy());
-        return stream.pipe(res);
-      }
+    let file = join(ROOT, pathname);
+    const insideRoot = file === ROOT || file.startsWith(ROOT + sep);
+    const hidden = pathname.split('/').some((part) => part.startsWith('.'));
+    if (!insideRoot || hidden) {
+      logSecurityEvent(BASE_DIR, 'BLOCKED_HIDDEN_OR_TRAVERSAL_PATH', req, { pathname });
+      return sendText(res, 404, 'Not Found');
     }
+
+    if (!(await isFile(file))) {
+      if (
+        pathname.startsWith('/assets/') ||
+        pathname.startsWith('/images/') ||
+        pathname.startsWith('/videos/') ||
+        pathname.startsWith('/brochure/') ||
+        TYPES[extname(pathname).toLowerCase()]
+      ) {
+        return sendText(res, 404, 'Not Found');
+      }
+      file = INDEX;
+    }
+
+    const ext = extname(file).toLowerCase();
+    const fileStat = await stat(file);
+    const headers = {
+      'Content-Type': TYPES[ext] || 'application/octet-stream',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'SAMEORIGIN',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Accept-Ranges': 'bytes',
+      'Cache-Control':
+        file === INDEX
+          ? 'no-cache'
+          : file.startsWith(join(ROOT, 'assets') + sep)
+            ? 'public, max-age=31536000, immutable'
+            : 'public, max-age=604800',
+    };
+
+    if (file === INDEX) {
+      headers['Content-Security-Policy'] = HTML_CSP;
+    }
+
+    if (req.headers['x-forwarded-proto'] === 'https') {
+      headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
+    }
+
+    // Support HTTP Range requests for smooth MP4 seeking
+    const range = req.headers.range;
+    if (range && (req.method === 'GET' || req.method === 'HEAD') && ext === '.mp4') {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+      if (match) {
+        const start = match[1] ? Number(match[1]) : 0;
+        const end = match[2] ? Math.min(Number(match[2]), fileStat.size - 1) : fileStat.size - 1;
+        if (start <= end && start < fileStat.size) {
+          res.writeHead(206, {
+            ...headers,
+            'Content-Range': `bytes ${start}-${end}/${fileStat.size}`,
+            'Content-Length': end - start + 1,
+          });
+          if (req.method === 'HEAD') return res.end();
+          return pipeStaticStream(file, res, { start, end }, false);
+        }
+      }
+      res.writeHead(416, { ...headers, 'Content-Range': `bytes */${fileStat.size}` });
+      return res.end();
+    }
+
+    const gzip = COMPRESSIBLE.has(ext) && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+    if (COMPRESSIBLE.has(ext)) headers.Vary = 'Accept-Encoding';
+    if (gzip) headers['Content-Encoding'] = 'gzip';
+    else headers['Content-Length'] = fileStat.size;
+
+    res.writeHead(200, headers);
+    if (req.method === 'HEAD') return res.end();
+
+    return pipeStaticStream(file, res, undefined, gzip);
+  } catch (err) {
+    logError(BASE_DIR, 'SERVER_UNHANDLED_REQUEST_ERROR', {
+      ip: getClientIp(req),
+      method: req.method,
+      pathname: pathname || req.url,
+      durationMs: Date.now() - startedAt,
+      error: err instanceof Error ? err.message : 'Unknown error',
+    });
+    if (!res.headersSent) {
+      if ((pathname || '').startsWith('/api/')) {
+        return sendJsonResponse(res, 500, { success: false, message: 'Internal server error.' });
+      }
+      return sendText(res, 500, 'Internal Server Error');
+    }
+    res.destroy();
   }
-
-  const gzip = COMPRESSIBLE.has(ext) && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
-  if (COMPRESSIBLE.has(ext)) headers.Vary = 'Accept-Encoding';
-  if (gzip) headers['Content-Encoding'] = 'gzip';
-  else headers['Content-Length'] = fileStat.size;
-
-  res.writeHead(200, headers);
-  if (req.method === 'HEAD') return res.end();
-
-  const stream = createReadStream(file);
-  stream.on('error', () => res.destroy());
-  if (gzip) stream.pipe(createGzip()).pipe(res);
-  else stream.pipe(res);
 });
 
 server.on('error', (err) => {
-  console.error(`Server failed to start: ${err.message}`);
+  logError(BASE_DIR, 'SERVER_STARTUP_ERROR', { error: err.message });
   process.exit(1);
 });
 
-server.listen(PORT, HOST, () => console.log(`DIWALI SKYZ serving ${ROOT} on http://${HOST}:${PORT}`));
+process.on('unhandledRejection', (reason) => {
+  logError(BASE_DIR, 'UNHANDLED_REJECTION', {
+    error: reason instanceof Error ? reason.message : String(reason),
+  });
+});
+
+process.on('uncaughtException', (err) => {
+  logError(BASE_DIR, 'UNCAUGHT_EXCEPTION', { error: err.message, stack: err.stack });
+  process.exit(1);
+});
+
+const shutdown = (signal) => {
+  logInfo(BASE_DIR, 'SERVER_SHUTDOWN', { signal });
+  server.close(() => process.exit(0));
+};
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+
+server.listen(PORT, HOST, () => {
+  logInfo(BASE_DIR, 'SERVER_STARTED', { root: ROOT, url: `http://${HOST}:${PORT}` });
+});

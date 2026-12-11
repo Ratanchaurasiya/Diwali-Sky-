@@ -14,15 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { PROJECT_INFO } from '../data/diwaliSkyzData';
-
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-
-function normalizeIndianMobile(value) {
-  const digits = String(value || '').replace(/\D/g, '');
-  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
-  if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
-  return digits;
-}
+import { EMAIL_REGEX, normalizeIndianMobile } from '../utils/validation';
 
 const INITIAL_FORM = {
   fullName: '',
@@ -159,7 +151,8 @@ export default function BrochureModal({
         `Brochure unlocked (Ref ${payload.referenceId}). Choose View or Download inside the modal.`,
         'success'
       );
-    } catch {
+    } catch (err) {
+      console.error('Brochure enquiry submission failed:', err);
       setServerError('Network error while submitting your enquiry. Please try again.');
     } finally {
       setSubmitting(false);
@@ -254,6 +247,7 @@ export default function BrochureModal({
                     id="brochure-fullName"
                     type="text"
                     required
+                    maxLength={120}
                     autoComplete="name"
                     placeholder="e.g. Rajeshbhai Patel"
                     value={formData.fullName}
@@ -281,6 +275,7 @@ export default function BrochureModal({
                     id="brochure-mobile"
                     type="tel"
                     required
+                    maxLength={20}
                     inputMode="tel"
                     autoComplete="tel"
                     placeholder="e.g. 999 8 409 309"
@@ -311,6 +306,7 @@ export default function BrochureModal({
                     id="brochure-email"
                     type="email"
                     required
+                    maxLength={160}
                     autoComplete="email"
                     placeholder="you@example.com"
                     value={formData.email}
@@ -399,6 +395,7 @@ export default function BrochureModal({
                 <textarea
                   id="brochure-message"
                   rows={2}
+                  maxLength={1000}
                   placeholder="Preferred floor, possession timeline, or any specific question..."
                   value={formData.message}
                   onChange={(e) => handleFieldChange('message', e.target.value)}

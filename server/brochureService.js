@@ -1,7 +1,26 @@
 import crypto from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { appendFile, mkdir, readFile, stat } from 'node:fs/promises';
+import { appendFile, mkdir, stat } from 'node:fs/promises';
 import path from 'node:path';
+import {
+  EMAIL_REGEX,
+  constantTimeEqualSecret,
+  escapeCsvCell,
+  extractAdminKey,
+  normalizeIndianMobile,
+  readJsonRequestBody,
+  readJsonlRecords,
+  sendJsonResponse,
+} from './httpUtils.js';
+import {
+  checkRateLimit,
+  getClientIp,
+  logError,
+  logInfo,
+  logSecurityEvent,
+  maskEmail,
+  maskMobile,
+} from './logger.js';
 
 export const PROJECT_NAME = 'DIWALI SKYZ';
 export const DEFAULT_BROCHURE_NAME = 'DIWALI SKYZ Official Brochure (3 BHK · 260 Sq. Yd.)';
@@ -9,6 +28,10 @@ export const BROCHURE_DOWNLOAD_FILENAME = 'DIWALI-SKYZ-Official-Brochure.pdf';
 const TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 const DUPLICATE_WINDOW_MS = 24 * 60 * 60 * 1000;
 const BURST_WINDOW_MS = 60 * 1000;
+
+let inMemoryFallbackSecret = null;
+
+export { sendJsonResponse, normalizeIndianMobile };
 
 export function getBrochurePaths(rootDir = process.cwd()) {
   const dataDir = path.join(rootDir, 'data');
@@ -21,7 +44,7 @@ export function getBrochurePaths(rootDir = process.cwd()) {
 }
 
 function getOrCreateSigningSecret(rootDir) {
-  if (process.env.BROCHURE_TOKEN_SECRET) {
+  if (process.env.BROCHURE_TOKEN_SECRET && process.env.BROCHURE_TOKEN_SECRET.length >= 32) {
     return process.env.BROCHURE_TOKEN_SECRET;
   }
 
@@ -36,71 +59,10 @@ function getOrCreateSigningSecret(rootDir) {
     writeFileSync(secretFile, generated, { encoding: 'utf8', mode: 0o600 });
     return generated;
   } catch {
-    return crypto.createHash('sha256').update(`${rootDir}|diwali-skyz-brochure-secret`).digest('hex');
-  }
-}
-
-export function normalizeIndianMobile(value) {
-  const digits = String(value || '').replace(/\D/g, '');
-  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
-  if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
-  return digits;
-}
-
-export function sendJsonResponse(res, statusCode, payload, extraHeaders = {}) {
-  res.writeHead(statusCode, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
-    ...extraHeaders,
-  });
-  res.end(JSON.stringify(payload));
-}
-
-export function readJsonRequestBody(req, maxBytes = 64 * 1024) {
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    let total = 0;
-
-    req.on('data', (chunk) => {
-      total += chunk.length;
-      if (total > maxBytes) {
-        reject(new Error('Request payload too large'));
-        req.destroy();
-        return;
-      }
-      chunks.push(chunk);
-    });
-
-    req.on('end', () => {
-      try {
-        const raw = Buffer.concat(chunks).toString('utf8').trim();
-        resolve(raw ? JSON.parse(raw) : {});
-      } catch {
-        reject(new Error('Invalid JSON payload'));
-      }
-    });
-
-    req.on('error', reject);
-  });
-}
-
-async function readAllBrochureEnquiries(enquiriesFile) {
-  try {
-    const content = await readFile(enquiriesFile, 'utf8');
-    return content
-      .trim()
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => {
-        try {
-          return JSON.parse(line);
-        } catch {
-          return null;
-        }
-      })
-      .filter(Boolean);
-  } catch {
-    return [];
+    if (!inMemoryFallbackSecret) {
+      inMemoryFallbackSecret = crypto.randomBytes(32).toString('hex');
+    }
+    return inMemoryFallbackSecret;
   }
 }
 
@@ -158,7 +120,7 @@ export async function verifyBrochureAccessToken(token, rootDir = process.cwd()) 
   }
 
   const { enquiriesFile } = getBrochurePaths(rootDir);
-  const records = await readAllBrochureEnquiries(enquiriesFile);
+  const records = await readJsonlRecords(enquiriesFile);
   const matched = records.find((item) => item.referenceId === payload.ref);
   if (!matched) {
     return { valid: false, reason: 'Unauthorized brochure access token.' };
@@ -168,8 +130,25 @@ export async function verifyBrochureAccessToken(token, rootDir = process.cwd()) 
 }
 
 export async function handleBrochureEnquiryPost(req, res, rootDir = process.cwd()) {
+  const clientIp = getClientIp(req);
+  const rate = checkRateLimit(`brochure-post:${clientIp}`, 15, BURST_WINDOW_MS);
+  if (!rate.allowed) {
+    logSecurityEvent(rootDir, 'BROCHURE_ENQUIRY_RATE_LIMITED', req, {
+      retryAfterSeconds: rate.retryAfterSeconds,
+    });
+    return sendJsonResponse(
+      res,
+      429,
+      {
+        success: false,
+        message: 'Too many requests. Please wait a minute before submitting again.',
+      },
+      { 'Retry-After': String(rate.retryAfterSeconds) }
+    );
+  }
+
   try {
-    const body = await readJsonRequestBody(req);
+    const body = await readJsonRequestBody(req, 32 * 1024);
     const fullName = String(body.fullName || '').trim().slice(0, 120);
     const mobileNormalized = normalizeIndianMobile(body.mobile);
     const email = String(body.email || '').trim().toLowerCase().slice(0, 160);
@@ -194,7 +173,7 @@ export async function handleBrochureEnquiryPost(req, res, rootDir = process.cwd(
         message: 'Please enter a valid 10-digit Indian mobile number.',
       });
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+    if (!EMAIL_REGEX.test(email)) {
       return sendJsonResponse(res, 400, {
         success: false,
         field: 'email',
@@ -217,7 +196,7 @@ export async function handleBrochureEnquiryPost(req, res, rootDir = process.cwd(
     }
 
     const { dataDir, enquiriesFile } = getBrochurePaths(rootDir);
-    const existing = await readAllBrochureEnquiries(enquiriesFile);
+    const existing = await readJsonlRecords(enquiriesFile);
     const now = Date.now();
     const fingerprint = `${mobileNormalized}|${email}|${projectName.toLowerCase()}`;
 
@@ -225,6 +204,9 @@ export async function handleBrochureEnquiryPost(req, res, rootDir = process.cwd(
       (item) => item.mobileNormalized === mobileNormalized && item.ts && now - item.ts < BURST_WINDOW_MS
     );
     if (burstMatch) {
+      logSecurityEvent(rootDir, 'BROCHURE_ENQUIRY_BURST_BLOCKED', req, {
+        mobile: maskMobile(mobileNormalized),
+      });
       return sendJsonResponse(res, 429, {
         success: false,
         message: 'Please wait a moment before submitting another brochure enquiry.',
@@ -235,6 +217,10 @@ export async function handleBrochureEnquiryPost(req, res, rootDir = process.cwd(
       (item) => item.fingerprint === fingerprint && item.ts && now - item.ts < DUPLICATE_WINDOW_MS
     );
     if (duplicateMatch) {
+      logInfo(rootDir, 'BROCHURE_ENQUIRY_DUPLICATE', {
+        ip: clientIp,
+        mobile: maskMobile(mobileNormalized),
+      });
       return sendJsonResponse(res, 409, {
         success: false,
         message:
@@ -266,6 +252,13 @@ export async function handleBrochureEnquiryPost(req, res, rootDir = process.cwd(
     const { token, expiresAt } = createBrochureAccessToken(referenceId, rootDir);
     const encodedToken = encodeURIComponent(token);
 
+    logInfo(rootDir, 'BROCHURE_ENQUIRY_CREATED', {
+      ip: clientIp,
+      referenceId,
+      mobile: maskMobile(mobileNormalized),
+      email: maskEmail(email),
+    });
+
     return sendJsonResponse(res, 201, {
       success: true,
       referenceId,
@@ -279,19 +272,45 @@ export async function handleBrochureEnquiryPost(req, res, rootDir = process.cwd(
       message: 'Thank you! Your brochure access has been unlocked.',
     });
   } catch (err) {
-    return sendJsonResponse(res, 400, {
-      success: false,
-      message: err instanceof Error ? err.message : 'Unable to process your brochure enquiry.',
+    const statusCode = err?.statusCode || 400;
+    logError(rootDir, 'BROCHURE_ENQUIRY_ERROR', {
+      ip: clientIp,
+      statusCode,
+      error: err instanceof Error ? err.message : 'Unknown error',
     });
+    return sendJsonResponse(
+      res,
+      statusCode,
+      {
+        success: false,
+        message: err instanceof Error ? err.message : 'Unable to process your brochure enquiry.',
+      },
+      statusCode === 413 ? { Connection: 'close' } : {}
+    );
   }
 }
 
 export async function handleBrochureAccessGet(req, res, url, rootDir = process.cwd()) {
+  const clientIp = getClientIp(req);
+  const rate = checkRateLimit(`brochure-access:${clientIp}`, 60, BURST_WINDOW_MS);
+  if (!rate.allowed) {
+    logSecurityEvent(rootDir, 'BROCHURE_ACCESS_RATE_LIMITED', req, {
+      retryAfterSeconds: rate.retryAfterSeconds,
+    });
+    return sendJsonResponse(
+      res,
+      429,
+      { success: false, message: 'Too many download requests. Please try again shortly.' },
+      { 'Retry-After': String(rate.retryAfterSeconds) }
+    );
+  }
+
   const token = url.searchParams.get('token') || '';
   const mode = url.searchParams.get('mode') === 'download' ? 'download' : 'inline';
 
   const verification = await verifyBrochureAccessToken(token, rootDir);
   if (!verification.valid) {
+    logSecurityEvent(rootDir, 'BROCHURE_TOKEN_INVALID', req, { reason: verification.reason });
     return sendJsonResponse(res, 403, {
       success: false,
       message: verification.reason,
@@ -303,9 +322,11 @@ export async function handleBrochureAccessGet(req, res, url, rootDir = process.c
   try {
     fileStat = await stat(privatePdfPath);
     if (!fileStat.isFile()) {
+      logError(rootDir, 'BROCHURE_FILE_MISSING', { privatePdfPath });
       return sendJsonResponse(res, 404, { success: false, message: 'Protected brochure file not found.' });
     }
   } catch {
+    logError(rootDir, 'BROCHURE_FILE_MISSING', { privatePdfPath });
     return sendJsonResponse(res, 404, { success: false, message: 'Protected brochure file not found.' });
   }
 
@@ -316,7 +337,27 @@ export async function handleBrochureAccessGet(req, res, url, rootDir = process.c
     'Accept-Ranges': 'bytes',
     'Cache-Control': 'private, no-store, max-age=0',
     'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Referrer-Policy': 'no-referrer',
     'X-Robots-Tag': 'noindex, nofollow',
+  };
+
+  logInfo(rootDir, 'BROCHURE_ACCESS_GRANTED', {
+    ip: clientIp,
+    referenceId: verification.enquiry?.referenceId,
+    mode,
+  });
+
+  const streamFile = (options) => {
+    const stream = createReadStream(privatePdfPath, options);
+    stream.on('error', (err) => {
+      logError(rootDir, 'BROCHURE_STREAM_ERROR', { error: err.message });
+      res.destroy();
+    });
+    res.on('close', () => {
+      if (!stream.destroyed) stream.destroy();
+    });
+    stream.pipe(res);
   };
 
   const rangeHeader = req.headers.range;
@@ -345,7 +386,7 @@ export async function handleBrochureAccessGet(req, res, url, rootDir = process.c
       res.end();
       return;
     }
-    createReadStream(privatePdfPath, { start, end }).pipe(res);
+    streamFile({ start, end });
     return;
   }
 
@@ -357,34 +398,53 @@ export async function handleBrochureAccessGet(req, res, url, rootDir = process.c
     res.end();
     return;
   }
-  createReadStream(privatePdfPath).pipe(res);
-}
-
-function escapeCsvCell(value) {
-  const str = String(value ?? '');
-  if (/[",\n\r]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
+  streamFile();
 }
 
 export async function handleBrochureEnquiriesList(req, res, url, rootDir = process.cwd()) {
+  const clientIp = getClientIp(req);
+  const rate = checkRateLimit(`admin-brochure:${clientIp}`, 30, BURST_WINDOW_MS);
+  if (!rate.allowed) {
+    logSecurityEvent(rootDir, 'ADMIN_RATE_LIMITED', req, {
+      retryAfterSeconds: rate.retryAfterSeconds,
+    });
+    return sendJsonResponse(
+      res,
+      429,
+      { success: false, message: 'Too many requests.' },
+      { 'Retry-After': String(rate.retryAfterSeconds) }
+    );
+  }
+
   const configuredAdminKey = process.env.ADMIN_API_KEY || '';
-  if (configuredAdminKey) {
-    const providedKey = req.headers['x-admin-key'] || url.searchParams.get('key') || '';
-    if (providedKey !== configuredAdminKey) {
-      return sendJsonResponse(res, 401, {
-        success: false,
-        message: 'Unauthorized access to brochure enquiries.',
-      });
-    }
+  if (!configuredAdminKey) {
+    logSecurityEvent(rootDir, 'ADMIN_ENDPOINT_DISABLED_NO_KEY', req);
+    return sendJsonResponse(res, 503, {
+      success: false,
+      message: 'Admin enquiries endpoint is disabled until ADMIN_API_KEY is configured on the server.',
+    });
+  }
+
+  const providedKey = extractAdminKey(req);
+  if (!constantTimeEqualSecret(providedKey, configuredAdminKey)) {
+    logSecurityEvent(rootDir, 'ADMIN_AUTH_FAILED', req);
+    return sendJsonResponse(res, 401, {
+      success: false,
+      message: 'Unauthorized access to brochure enquiries. Provide a valid x-admin-key header.',
+    });
   }
 
   const { enquiriesFile } = getBrochurePaths(rootDir);
-  const rawRecords = await readAllBrochureEnquiries(enquiriesFile);
+  const rawRecords = await readJsonlRecords(enquiriesFile);
   const enquiries = rawRecords
     .map(({ fingerprint: _fingerprint, mobileNormalized: _mobileNormalized, ...rest }) => rest)
     .sort((a, b) => (b.ts || 0) - (a.ts || 0));
+
+  logInfo(rootDir, 'ADMIN_BROCHURE_ENQUIRIES_ACCESSED', {
+    ip: clientIp,
+    total: enquiries.length,
+    format: url.searchParams.get('format') === 'csv' ? 'csv' : 'json',
+  });
 
   if (url.searchParams.get('format') === 'csv') {
     const headers = [
@@ -407,6 +467,8 @@ export async function handleBrochureEnquiriesList(req, res, url, rootDir = proce
       'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': 'attachment; filename="diwali-skyz-brochure-enquiries.csv"',
       'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
     });
     res.end(csvRows.join('\n'));
     return;

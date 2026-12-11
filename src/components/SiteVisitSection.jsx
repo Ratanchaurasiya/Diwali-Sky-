@@ -3,15 +3,9 @@ import { Phone, Mail, MapPin, Clock, Send, CheckCircle2, MessageCircle, AlertCir
 import TypewriterTitle from './TypewriterTitle';
 import { MotionCard, MotionItem } from './MotionPrimitives';
 import { PROJECT_INFO } from '../data/diwaliSkyzData';
+import { EMAIL_REGEX, normalizeIndianMobile } from '../utils/validation';
 
 const STORAGE_KEY = 'diwali_skyz_submitted_visits_v1';
-
-function normalizeIndianMobile(raw) {
-  const digits = String(raw || '').replace(/\D/g, '');
-  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
-  if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
-  return digits;
-}
 
 function getTodayIso() {
   const now = new Date();
@@ -51,7 +45,7 @@ export default function SiteVisitSection({ onShowToast }) {
       nextErrors.mobile = 'Enter a valid 10-digit Indian mobile number (e.g. 999 8 409 309).';
     }
 
-    if (formData.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
+    if (formData.email.trim() && !EMAIL_REGEX.test(formData.email.trim())) {
       nextErrors.email = 'Please enter a valid email address.';
     }
 
@@ -160,23 +154,27 @@ export default function SiteVisitSection({ onShowToast }) {
         if (onShowToast) {
           onShowToast('Site visit booked! Our DIWALI SKYZ team will confirm shortly.', 'success');
         }
-      } else {
+      } else if (response.status === 404 || response.status === 405) {
         // Static-only hosting fallback (no Node API server attached)
         saveLocalFingerprint(fingerprint, payload);
         setSubmittedRecord({ ...payload, referenceId: `DS-${Date.now().toString().slice(-6)}` });
         if (onShowToast) {
           onShowToast('Site visit request recorded. You may also confirm instantly on WhatsApp.', 'success');
         }
+      } else {
+        throw new Error('Server is temporarily unavailable. Please try again or confirm via WhatsApp.');
       }
     } catch (err) {
       // If fetch itself failed because backend is offline, handle network vs server rejection
       if (err instanceof TypeError) {
+        console.warn('Site visit API unreachable, falling back to local confirmation:', err);
         saveLocalFingerprint(fingerprint, payload);
         setSubmittedRecord({ ...payload, referenceId: `DS-${Date.now().toString().slice(-6)}` });
         if (onShowToast) {
           onShowToast('Site visit details saved. Confirm instantly via WhatsApp or 999 8 409 309.', 'success');
         }
       } else {
+        console.error('Site visit submission failed:', err);
         setSubmitError(err.message);
         if (onShowToast) onShowToast(err.message, 'error');
       }
@@ -317,6 +315,7 @@ export default function SiteVisitSection({ onShowToast }) {
                         id="sv-name"
                         type="text"
                         required
+                        maxLength={120}
                         placeholder="e.g. Rajesh Patel"
                         value={formData.fullName}
                         onChange={(e) => {
@@ -336,6 +335,7 @@ export default function SiteVisitSection({ onShowToast }) {
                         id="sv-mobile"
                         type="tel"
                         required
+                        maxLength={20}
                         placeholder="+91 98765 43210"
                         value={formData.mobile}
                         onChange={(e) => {
@@ -356,6 +356,7 @@ export default function SiteVisitSection({ onShowToast }) {
                       <input
                         id="sv-email"
                         type="email"
+                        maxLength={160}
                         placeholder="name@example.com"
                         value={formData.email}
                         onChange={(e) => {
@@ -436,6 +437,7 @@ export default function SiteVisitSection({ onShowToast }) {
                     <textarea
                       id="sv-message"
                       rows={3}
+                      maxLength={1000}
                       placeholder="Any specific floor preference, Tower A/B request, or questions about the 3 BHK ready apartments..."
                       value={formData.message}
                       onChange={(e) => setFormData({ ...formData, message: e.target.value })}

@@ -11,6 +11,7 @@ import BackToTop from './components/BackToTop';
 import ToastNotification from './components/ToastNotification';
 import BrochureModal from './components/BrochureModal';
 import GoldOfferModal from './components/GoldOfferModal';
+import ErrorBoundary from './components/ErrorBoundary';
 
 const HomePage = lazy(() => import('./pages/HomePage'));
 const AboutPage = lazy(() => import('./pages/AboutPage'));
@@ -249,15 +250,17 @@ function App() {
         <Navbar currentPath={currentPath} onNavigate={handleNavigate} />
 
         <main className="relative z-10">
-          <Suspense fallback={<PageLoader />}>
-            {renderCurrentPage()}
-            <RouteScrollHandler
-              currentPath={currentPath}
-              navTick={navTick}
-              pendingHashRef={pendingHashRef}
-              pendingScrollModeRef={pendingScrollModeRef}
-            />
-          </Suspense>
+          <ErrorBoundary>
+            <Suspense fallback={<PageLoader />}>
+              {renderCurrentPage()}
+              <RouteScrollHandler
+                currentPath={currentPath}
+                navTick={navTick}
+                pendingHashRef={pendingHashRef}
+                pendingScrollModeRef={pendingScrollModeRef}
+              />
+            </Suspense>
+          </ErrorBoundary>
         </main>
 
         <Footer onNavigate={handleNavigate} onOpenBrochure={openBrochureModal} />

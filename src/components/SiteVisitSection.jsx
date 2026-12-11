@@ -15,7 +15,7 @@ function getTodayIso() {
   return `${y}-${m}-${d}`;
 }
 
-export default function SiteVisitSection({ onShowToast }) {
+export default function SiteVisitSection({ onShowToast, headingAs = 'h2' }) {
   const todayIso = getTodayIso();
 
   const [formData, setFormData] = useState({
@@ -194,7 +194,7 @@ export default function SiteVisitSection({ onShowToast }) {
                 BOOK YOUR VISIT
               </span>
               <TypewriterTitle
-                as="h2"
+                as={headingAs === 'h1' ? 'h1' : 'h2'}
                 className="text-3xl sm:text-4xl lg:text-5xl font-serif font-bold text-white tracking-tight block leading-[1.08]"
               >
                 See DIWALI SKYZ <span className="italic text-[#e3c383] font-medium">in person.</span>

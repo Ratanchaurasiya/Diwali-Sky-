@@ -54,7 +54,11 @@ export default function Navbar({ currentPath, onNavigate }) {
     };
   }, [mobileMenuOpen]);
 
-  const handleNavClick = (item) => {
+  const handleNavClick = (item, e) => {
+    if (e && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) {
+      return;
+    }
+    e?.preventDefault();
     setMobileMenuOpen(false);
     setActiveId(item.id);
 
@@ -121,11 +125,12 @@ export default function Navbar({ currentPath, onNavigate }) {
         <nav className="hidden lg:flex items-center gap-5 xl:gap-7 text-[13px] font-medium tracking-[0.04em]" aria-label="Main">
           {NAV_ITEMS.map((item) => {
             const isActive = activeId === item.id;
+            const href = item.hash ? `${item.path}${item.hash}` : item.path;
             return (
-              <button
+              <a
                 key={item.id}
-                type="button"
-                onClick={() => handleNavClick(item)}
+                href={href}
+                onClick={(e) => handleNavClick(item, e)}
                 aria-current={isActive ? 'page' : undefined}
                 className={`relative py-1.5 cursor-pointer transition-opacity whitespace-nowrap ${
                   isActive ? 'opacity-100' : 'opacity-85 hover:opacity-100'
@@ -137,7 +142,7 @@ export default function Navbar({ currentPath, onNavigate }) {
                     isActive ? 'scale-x-100 origin-left' : 'scale-x-0 origin-right'
                   }`}
                 />
-              </button>
+              </a>
             );
           })}
         </nav>
@@ -197,18 +202,19 @@ export default function Navbar({ currentPath, onNavigate }) {
       >
         {NAV_ITEMS.map((item) => {
           const isActive = activeId === item.id;
+          const href = item.hash ? `${item.path}${item.hash}` : item.path;
           return (
-            <button
+            <a
               key={item.id}
-              type="button"
-              onClick={() => handleNavClick(item)}
+              href={href}
+              onClick={(e) => handleNavClick(item, e)}
               aria-current={isActive ? 'page' : undefined}
               className={`font-serif text-[32px] font-medium py-1.5 transition-colors cursor-pointer ${
                 isActive ? 'text-[#e3c383]' : 'text-white hover:text-[#e3c383]'
               }`}
             >
               {item.name}
-            </button>
+            </a>
           );
         })}
 

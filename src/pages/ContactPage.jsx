@@ -6,7 +6,7 @@ import FaqAccordion from '../components/FaqAccordion';
 export default function ContactPage({ onShowToast }) {
   return (
     <div className="pt-20">
-      <SiteVisitSection onShowToast={onShowToast} />
+      <SiteVisitSection headingAs="h1" onShowToast={onShowToast} />
       <LocationSection />
       <FaqAccordion />
     </div>

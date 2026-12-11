@@ -6,7 +6,7 @@ import SiteVisitSection from '../components/SiteVisitSection';
 export default function GalleryPage({ onShowToast }) {
   return (
     <div className="pt-20">
-      <GallerySection />
+      <GallerySection headingAs="h1" />
       <VideoShowcaseSection />
       <SiteVisitSection onShowToast={onShowToast} />
     </div>

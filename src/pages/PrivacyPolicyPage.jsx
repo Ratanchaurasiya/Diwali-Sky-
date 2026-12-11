@@ -17,14 +17,19 @@ export default function PrivacyPolicyPage({ onNavigate }) {
   return (
     <div className="pt-28 sm:pt-36 pb-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
       <div className="flex items-center justify-between border-b border-[#d8deeb] pb-4">
-        <button
-          type="button"
-          onClick={() => onNavigate('/')}
+        <a
+          href="/"
+          onClick={(e) => {
+            if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+              e.preventDefault();
+              onNavigate('/');
+            }
+          }}
           className="inline-flex items-center gap-2 text-xs font-sans font-semibold uppercase tracking-[0.18em] text-[#c49a52] hover:text-[#181a2f] transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Return to DIWALI SKYZ</span>
-        </button>
+        </a>
 
         <span className="text-[11px] font-sans text-[#646b86] uppercase tracking-wider hidden sm:inline">
           DIWALI SKYZ • Privacy Framework

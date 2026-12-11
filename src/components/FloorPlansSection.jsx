@@ -4,7 +4,8 @@ import { ZoomIn, ZoomOut, RotateCcw, Maximize2, X, ArrowUpRight, FileText, Loade
 import { MotionCard, ScrollScaleFrame } from './MotionPrimitives';
 import { FLOOR_PLANS } from '../data/diwaliSkyzData';
 
-export default function FloorPlansSection({ onOpenBrochure }) {
+export default function FloorPlansSection({ onOpenBrochure, headingAs = 'h2' }) {
+  const HeadingTag = headingAs === 'h1' ? 'h1' : 'h2';
   const [activePlanId, setActivePlanId] = useState(FLOOR_PLANS[0].id);
   const [zoom, setZoom] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -44,9 +45,9 @@ export default function FloorPlansSection({ onOpenBrochure }) {
             <span className="editorial-eyebrow text-[12px] font-sans font-bold uppercase tracking-[0.24em] text-[#c49a52]">
               Thoughtful Planning
             </span>
-            <h2 className="font-serif font-semibold text-[clamp(36px,4.6vw,58px)] leading-[1.05] text-[#181a2f] mt-3.5 mb-0">
+            <HeadingTag className="font-serif font-semibold text-[clamp(36px,4.6vw,58px)] leading-[1.05] text-[#181a2f] mt-3.5 mb-0">
               Floor plans &amp; <em className="italic text-[#c49a52] font-medium">apartment details</em>
-            </h2>
+            </HeadingTag>
           </div>
           <p className="max-w-[440px] text-[#4b516b] text-sm sm:text-base m-0 leading-relaxed">
             Explore the brochure-verified 3 BHK layout, room planning, and two-tower dimensions of your future home.

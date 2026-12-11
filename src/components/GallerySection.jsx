@@ -11,7 +11,8 @@ function getResponsivePageSize() {
   return window.matchMedia(DESKTOP_MEDIA_QUERY).matches ? 9 : 6;
 }
 
-export default function GallerySection() {
+export default function GallerySection({ headingAs = 'h2' }) {
+  const HeadingTag = headingAs === 'h1' ? 'h1' : 'h2';
   const [activeCategory, setActiveCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [pageSize, setPageSize] = useState(getResponsivePageSize);
@@ -109,9 +110,9 @@ export default function GallerySection() {
             <span className="editorial-eyebrow text-[12px] font-sans font-bold uppercase tracking-[0.24em] text-[#c49a52]">
               Project Gallery
             </span>
-            <h2 className="font-serif font-semibold text-[clamp(36px,4.6vw,58px)] leading-[1.05] text-[#181a2f] mt-3.5 mb-0">
+            <HeadingTag className="font-serif font-semibold text-[clamp(36px,4.6vw,58px)] leading-[1.05] text-[#181a2f] mt-3.5 mb-0">
               Architecture, interiors &amp; <em className="italic text-[#c49a52] font-medium">open spaces</em>
-            </h2>
+            </HeadingTag>
           </div>
 
           <div

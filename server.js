@@ -1,11 +1,11 @@
 // Production static & API server for DIWALI SKYZ (no external dependencies).
 // Run `npm run build` first, then `node server.js` (PM2 does this via nimbus.yaml).
 import { createServer } from 'node:http';
-import { createReadStream, existsSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createGzip } from 'node:zlib';
+import { createGzip, gzipSync } from 'node:zlib';
 import {
   handleBrochureAccessGet,
   handleBrochureEnquiriesList,
@@ -42,6 +42,48 @@ const TYPES = {
 };
 const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.json', '.xml', '.txt', '.svg']);
 
+const KNOWN_SPA_ROUTES = new Set([
+  '/',
+  '/overview',
+  '/home',
+  '/index.html',
+  '/about',
+  '/gallery',
+  '/floor-plans',
+  '/contact',
+  '/privacy-policy',
+  '/terms-and-conditions',
+]);
+
+const SITEMAP_ROUTES = [
+  { path: '/', changefreq: 'weekly', priority: '1.0' },
+  { path: '/about', changefreq: 'monthly', priority: '0.8' },
+  { path: '/floor-plans', changefreq: 'monthly', priority: '0.9' },
+  { path: '/gallery', changefreq: 'monthly', priority: '0.8' },
+  { path: '/contact', changefreq: 'monthly', priority: '0.9' },
+  { path: '/privacy-policy', changefreq: 'yearly', priority: '0.3' },
+  { path: '/terms-and-conditions', changefreq: 'yearly', priority: '0.3' },
+];
+
+function getRequestOrigin(req) {
+  const envUrl = String(process.env.SITE_URL || '').trim().replace(/\/+$/, '');
+  if (/^https?:\/\/[a-zA-Z0-9.-]+(:\d{1,5})?$/.test(envUrl)) {
+    return envUrl;
+  }
+  const rawProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  const proto = rawProto === 'https' || rawProto === 'http' ? rawProto : 'http';
+  const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  if (/^[a-zA-Z0-9.-]+(:\d{1,5})?$/.test(rawHost)) {
+    return `${proto}://${rawHost}`;
+  }
+  return `http://${HOST}:${PORT}`;
+}
+
+function normalizeSpaRoute(pathname) {
+  if (!pathname || pathname === '/') return '/';
+  return pathname.replace(/\/+$/, '').toLowerCase() || '/';
+}
+
 const HTML_CSP = [
   "default-src 'self'",
   "script-src 'self'",
@@ -61,6 +103,8 @@ if (!existsSync(INDEX)) {
   console.error(`Build not found: ${INDEX}. Run "npm run build" before starting the server.`);
   process.exit(1);
 }
+
+const INDEX_HTML_TEMPLATE = readFileSync(INDEX, 'utf8');
 
 async function isFile(filePath) {
   try {
@@ -180,6 +224,50 @@ const server = createServer(async (req, res) => {
       return sendText(res, 404, 'Not Found');
     }
 
+    if (pathname === '/robots.txt' && (req.method === 'GET' || req.method === 'HEAD')) {
+      const origin = getRequestOrigin(req);
+      const robotsBody = [
+        'User-agent: *',
+        'Allow: /',
+        'Disallow: /api/',
+        'Disallow: /private/',
+        'Disallow: /data/',
+        'Disallow: /server/',
+        '',
+        `Sitemap: ${origin}/sitemap.xml`,
+        '',
+      ].join('\n');
+      res.writeHead(200, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Content-Length': Buffer.byteLength(robotsBody, 'utf8'),
+        'Cache-Control': 'public, max-age=3600',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      return req.method === 'HEAD' ? res.end() : res.end(robotsBody);
+    }
+
+    if (pathname === '/sitemap.xml' && (req.method === 'GET' || req.method === 'HEAD')) {
+      const origin = getRequestOrigin(req);
+      const lastmod = '2026-12-11';
+      const xmlBody = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+        ...SITEMAP_ROUTES.map(
+          (item) =>
+            `  <url>\n    <loc>${origin}${item.path}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>${item.changefreq}</changefreq>\n    <priority>${item.priority}</priority>\n  </url>`
+        ),
+        '</urlset>',
+        '',
+      ].join('\n');
+      res.writeHead(200, {
+        'Content-Type': 'application/xml; charset=utf-8',
+        'Content-Length': Buffer.byteLength(xmlBody, 'utf8'),
+        'Cache-Control': 'public, max-age=3600',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      return req.method === 'HEAD' ? res.end() : res.end(xmlBody);
+    }
+
     let file = join(ROOT, pathname);
     const insideRoot = file === ROOT || file.startsWith(ROOT + sep);
     const hidden = pathname.split('/').some((part) => part.startsWith('.'));
@@ -188,6 +276,7 @@ const server = createServer(async (req, res) => {
       return sendText(res, 404, 'Not Found');
     }
 
+    let statusCode = 200;
     if (!(await isFile(file))) {
       if (
         pathname.startsWith('/assets/') ||
@@ -197,6 +286,9 @@ const server = createServer(async (req, res) => {
         TYPES[extname(pathname).toLowerCase()]
       ) {
         return sendText(res, 404, 'Not Found');
+      }
+      if (!KNOWN_SPA_ROUTES.has(normalizeSpaRoute(pathname))) {
+        statusCode = 404;
       }
       file = INDEX;
     }
@@ -221,6 +313,44 @@ const server = createServer(async (req, res) => {
 
     if (file === INDEX) {
       headers['Content-Security-Policy'] = HTML_CSP;
+      const origin = getRequestOrigin(req);
+      const normalized = normalizeSpaRoute(pathname);
+      const canonicalRoute =
+        normalized === '/overview' || normalized === '/home' || normalized === '/index.html'
+          ? '/'
+          : normalized;
+
+      let html = INDEX_HTML_TEMPLATE
+        .replace('<meta property="og:url" content="/" />', `<meta property="og:url" content="${origin}${statusCode === 200 ? canonicalRoute : '/'}" />`)
+        .replaceAll('"/images/hero-twins-day.webp"', `"${origin}/images/hero-twins-day.webp"`);
+
+      if (statusCode === 404) {
+        headers['X-Robots-Tag'] = 'noindex, follow';
+        headers['Cache-Control'] = 'no-store';
+        html = html.replace(
+          '<meta name="robots" content="index, follow" />',
+          '<meta name="robots" content="noindex, follow" />'
+        );
+      } else {
+        html = html.replace(
+          '</head>',
+          `  <link rel="canonical" href="${origin}${canonicalRoute}" />\n  </head>`
+        );
+      }
+
+      const htmlBuf = Buffer.from(html, 'utf8');
+      const gzipHtml = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+      headers.Vary = 'Accept-Encoding';
+      if (gzipHtml) {
+        const gz = gzipSync(htmlBuf);
+        headers['Content-Encoding'] = 'gzip';
+        headers['Content-Length'] = gz.length;
+        res.writeHead(statusCode, headers);
+        return req.method === 'HEAD' ? res.end() : res.end(gz);
+      }
+      headers['Content-Length'] = htmlBuf.length;
+      res.writeHead(statusCode, headers);
+      return req.method === 'HEAD' ? res.end() : res.end(htmlBuf);
     }
 
     if (req.headers['x-forwarded-proto'] === 'https') {
@@ -253,7 +383,7 @@ const server = createServer(async (req, res) => {
     if (gzip) headers['Content-Encoding'] = 'gzip';
     else headers['Content-Length'] = fileStat.size;
 
-    res.writeHead(200, headers);
+    res.writeHead(statusCode, headers);
     if (req.method === 'HEAD') return res.end();
 
     return pipeStaticStream(file, res, undefined, gzip);

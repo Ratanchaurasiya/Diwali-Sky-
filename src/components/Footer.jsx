@@ -81,6 +81,7 @@ export default function Footer({ onNavigate, onOpenBrochure }) {
             <div className="grid gap-2.5 text-[14px] text-[#a7aec4]">
               {[
                 { label: 'Overview', path: '/', hash: '#hero' },
+                { label: 'About DIWALI SKYZ', path: '/about' },
                 { label: 'Highlights', path: '/', hash: '#highlights' },
                 { label: 'Project Video', path: '/', hash: '#videos' },
                 { label: 'Floor Plans', path: '/floor-plans' },
@@ -88,18 +89,24 @@ export default function Footer({ onNavigate, onOpenBrochure }) {
                 { label: 'Location', path: '/', hash: '#location' },
                 { label: 'Project Gallery', path: '/gallery' },
                 { label: 'Book Site Visit', path: '/contact' },
-              ].map((link) => (
-                <button
-                  key={link.label}
-                  type="button"
-                  onClick={() => {
-                    onNavigate(link.hash ? `${link.path}${link.hash}` : link.path);
-                  }}
-                  className="text-left hover:text-[#e3c383] transition-colors cursor-pointer"
-                >
-                  {link.label}
-                </button>
-              ))}
+              ].map((link) => {
+                const href = link.hash ? `${link.path}${link.hash}` : link.path;
+                return (
+                  <a
+                    key={link.label}
+                    href={href}
+                    onClick={(e) => {
+                      if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                        e.preventDefault();
+                        onNavigate(href);
+                      }
+                    }}
+                    className="text-left hover:text-[#e3c383] transition-colors cursor-pointer"
+                  >
+                    {link.label}
+                  </a>
+                );
+              })}
             </div>
           </div>
 
@@ -145,21 +152,31 @@ export default function Footer({ onNavigate, onOpenBrochure }) {
         <div className="border-t border-[#2c2f4d] mt-14 pt-6 text-[12px] text-[#838ba8] flex flex-wrap justify-between items-center gap-4">
           <span>© {new Date().getFullYear()} DIWALI SKYZ by Advaitya Projects — Vaishnodevi Ni Lagdi, Ahmedabad. All rights reserved.</span>
           <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() => onNavigate('/privacy-policy')}
+            <a
+              href="/privacy-policy"
+              onClick={(e) => {
+                if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                  e.preventDefault();
+                  onNavigate('/privacy-policy');
+                }
+              }}
               className="hover:text-white transition-colors cursor-pointer"
             >
               Privacy Policy
-            </button>
+            </a>
             <span>·</span>
-            <button
-              type="button"
-              onClick={() => onNavigate('/terms-and-conditions')}
+            <a
+              href="/terms-and-conditions"
+              onClick={(e) => {
+                if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                  e.preventDefault();
+                  onNavigate('/terms-and-conditions');
+                }
+              }}
               className="hover:text-white transition-colors cursor-pointer"
             >
               Terms &amp; Conditions
-            </button>
+            </a>
             <span>·</span>
             <button
               type="button"

@@ -20,18 +20,74 @@ const FloorPlansPage = lazy(() => import('./pages/FloorPlansPage'));
 const ContactPage = lazy(() => import('./pages/ContactPage'));
 const PrivacyPolicyPage = lazy(() => import('./pages/PrivacyPolicyPage'));
 const TermsPage = lazy(() => import('./pages/TermsPage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 const SCROLL_STORAGE_KEY = 'diwali_skyz_scroll_state_v1';
 
-const ROUTE_TITLES = {
-  '/': 'DIWALI SKYZ | 3 BHK Ready-to-Move Homes at Vaishnodevi Circle, Ahmedabad',
-  '/about': 'About DIWALI SKYZ | Pure Residential 3 BHK at Vaishnodevi Circle, Ahmedabad',
-  '/gallery': 'Project Gallery & Videos | DIWALI SKYZ — Vaishnodevi Circle, Ahmedabad',
-  '/floor-plans': 'Floor Plans & Apartment Details | DIWALI SKYZ — 3 BHK 260 Sq. Yd.',
-  '/contact': 'Book a Site Visit | DIWALI SKYZ — Vaishnodevi Circle, Ahmedabad',
-  '/privacy-policy': 'Privacy Policy | DIWALI SKYZ — Vaishnodevi Circle, Ahmedabad',
-  '/terms-and-conditions': 'Terms & Conditions | DIWALI SKYZ — Vaishnodevi Circle, Ahmedabad',
+const ROUTE_META = {
+  '/': {
+    title: 'DIWALI SKYZ | 3 BHK Ready-to-Move Homes at Vaishnodevi Circle, Ahmedabad',
+    description:
+      'DIWALI SKYZ at Vaishnodevi Circle, Ahmedabad — Ready-to-Move 3 BHK King Size Homes with 3 master bedrooms, 260 Sq. Yd. layouts, 80 Ft. open space between 2 towers, and 108 pure residential units.',
+    robots: 'index, follow',
+  },
+  '/about': {
+    title: 'About DIWALI SKYZ | Pure Residential 3 BHK at Vaishnodevi Circle, Ahmedabad',
+    description:
+      'Discover DIWALI SKYZ by Advaitya Projects: 108 pure residential 3 BHK apartments in 2 towers with 80 Ft. open space and Gujarat RERA registration at Vaishnodevi Circle.',
+    robots: 'index, follow',
+  },
+  '/gallery': {
+    title: 'Project Gallery & Videos | DIWALI SKYZ — Vaishnodevi Circle, Ahmedabad',
+    description:
+      'View DIWALI SKYZ architecture, 3 BHK sample house interiors, aerial drone video, and landscaped open space photography at Vaishnodevi Circle, Ahmedabad.',
+    robots: 'index, follow',
+  },
+  '/floor-plans': {
+    title: 'Floor Plans & Apartment Details | DIWALI SKYZ — 3 BHK 260 Sq. Yd.',
+    description:
+      'Explore DIWALI SKYZ 3 BHK King Size (260 Sq. Yd.) typical floor plans, corner apartment dimensions, 3 master bedrooms, and extra-large balcony specifications.',
+    robots: 'index, follow',
+  },
+  '/contact': {
+    title: 'Book a Site Visit | DIWALI SKYZ — Vaishnodevi Circle, Ahmedabad',
+    description:
+      'Schedule your DIWALI SKYZ site visit beside Tragad Underpass, Vaishnodevi Circle, Ahmedabad. Call or WhatsApp +91 999 8 409 309 daily 10 AM – 7 PM.',
+    robots: 'index, follow',
+  },
+  '/privacy-policy': {
+    title: 'Privacy Policy | DIWALI SKYZ — Vaishnodevi Circle, Ahmedabad',
+    description:
+      'Review how DIWALI SKYZ protects your personal enquiry details, brochure access requests, and site visit scheduling information.',
+    robots: 'index, follow',
+  },
+  '/terms-and-conditions': {
+    title: 'Terms & Conditions | DIWALI SKYZ — Vaishnodevi Circle, Ahmedabad',
+    description:
+      'Terms of use, RERA disclosures, brochure disclaimers, and site inspection guidelines for the official DIWALI SKYZ website.',
+    robots: 'index, follow',
+  },
 };
+
+function upsertMetaTag(attrName, attrValue, content) {
+  let el = document.head.querySelector(`meta[${attrName}="${attrValue}"]`);
+  if (!el) {
+    el = document.createElement('meta');
+    el.setAttribute(attrName, attrValue);
+    document.head.appendChild(el);
+  }
+  el.setAttribute('content', content);
+}
+
+function upsertCanonicalLink(href) {
+  let el = document.head.querySelector('link[rel="canonical"]');
+  if (!el) {
+    el = document.createElement('link');
+    el.setAttribute('rel', 'canonical');
+    document.head.appendChild(el);
+  }
+  el.setAttribute('href', href);
+}
 
 function normalizePath(rawPath = '/') {
   const pathOnly = String(rawPath).split('?')[0].split('#')[0].trim();
@@ -186,7 +242,27 @@ function App() {
   }, []);
 
   useEffect(() => {
-    document.title = ROUTE_TITLES[currentPath] || ROUTE_TITLES['/'];
+    const meta = ROUTE_META[currentPath] || {
+      title: 'Page Not Found | DIWALI SKYZ — Vaishnodevi Circle, Ahmedabad',
+      description: ROUTE_META['/'].description,
+      robots: 'noindex, follow',
+    };
+    const canonicalPath = ROUTE_META[currentPath] ? currentPath : '/';
+    const origin = window.location.origin;
+    const canonicalUrl = `${origin}${canonicalPath}`;
+    const ogImageUrl = `${origin}/images/hero-twins-day.webp`;
+
+    document.title = meta.title;
+    upsertMetaTag('name', 'description', meta.description);
+    upsertMetaTag('name', 'robots', meta.robots);
+    upsertMetaTag('property', 'og:title', meta.title);
+    upsertMetaTag('property', 'og:description', meta.description);
+    upsertMetaTag('property', 'og:url', canonicalUrl);
+    upsertMetaTag('property', 'og:image', ogImageUrl);
+    upsertMetaTag('name', 'twitter:title', meta.title);
+    upsertMetaTag('name', 'twitter:description', meta.description);
+    upsertMetaTag('name', 'twitter:image', ogImageUrl);
+    upsertCanonicalLink(canonicalUrl);
   }, [currentPath]);
 
   const handleNavigate = useCallback((target) => {
@@ -232,13 +308,16 @@ function App() {
     if (currentPath === '/terms-and-conditions') {
       return <TermsPage onNavigate={handleNavigate} />;
     }
-    return (
-      <HomePage
-        onShowToast={showToast}
-        onOpenBrochure={openBrochureModal}
-        onOpenOfferVideo={() => setIsGoldOfferOpen(true)}
-      />
-    );
+    if (currentPath === '/') {
+      return (
+        <HomePage
+          onShowToast={showToast}
+          onOpenBrochure={openBrochureModal}
+          onOpenOfferVideo={() => setIsGoldOfferOpen(true)}
+        />
+      );
+    }
+    return <NotFoundPage onNavigate={handleNavigate} />;
   };
 
   return (

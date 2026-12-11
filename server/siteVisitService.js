@@ -5,6 +5,7 @@ import {
   constantTimeEqualSecret,
   escapeCsvCell,
   extractAdminKey,
+  getWritableDataDir,
   normalizeIndianMobile,
   readJsonRequestBody,
   readJsonlRecords,
@@ -24,7 +25,7 @@ const DUPLICATE_WINDOW_MS = 24 * 60 * 60 * 1000;
 const BURST_WINDOW_MS = 60 * 1000;
 
 export function getSiteVisitPaths(rootDir = process.cwd()) {
-  const dataDir = path.join(rootDir, 'data');
+  const dataDir = getWritableDataDir(rootDir);
   return {
     dataDir,
     enquiriesFile: path.join(dataDir, 'site-visits.jsonl'),

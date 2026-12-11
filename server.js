@@ -13,6 +13,13 @@ import {
 } from './server/brochureService.js';
 import { sendJsonResponse } from './server/httpUtils.js';
 import { getClientIp, logError, logInfo, logSecurityEvent } from './server/logger.js';
+import {
+  KNOWN_SPA_ROUTES,
+  getRequestOrigin,
+  normalizeSpaRoute,
+  sendRobotsResponse,
+  sendSitemapResponse,
+} from './server/seoRoutes.js';
 import { handleSiteVisitPost, handleSiteVisitsList } from './server/siteVisitService.js';
 
 const BASE_DIR = resolve(fileURLToPath(new URL('.', import.meta.url)));
@@ -41,48 +48,6 @@ const TYPES = {
   '.woff2': 'font/woff2',
 };
 const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.json', '.xml', '.txt', '.svg']);
-
-const KNOWN_SPA_ROUTES = new Set([
-  '/',
-  '/overview',
-  '/home',
-  '/index.html',
-  '/about',
-  '/gallery',
-  '/floor-plans',
-  '/contact',
-  '/privacy-policy',
-  '/terms-and-conditions',
-]);
-
-const SITEMAP_ROUTES = [
-  { path: '/', changefreq: 'weekly', priority: '1.0' },
-  { path: '/about', changefreq: 'monthly', priority: '0.8' },
-  { path: '/floor-plans', changefreq: 'monthly', priority: '0.9' },
-  { path: '/gallery', changefreq: 'monthly', priority: '0.8' },
-  { path: '/contact', changefreq: 'monthly', priority: '0.9' },
-  { path: '/privacy-policy', changefreq: 'yearly', priority: '0.3' },
-  { path: '/terms-and-conditions', changefreq: 'yearly', priority: '0.3' },
-];
-
-function getRequestOrigin(req) {
-  const envUrl = String(process.env.SITE_URL || '').trim().replace(/\/+$/, '');
-  if (/^https?:\/\/[a-zA-Z0-9.-]+(:\d{1,5})?$/.test(envUrl)) {
-    return envUrl;
-  }
-  const rawProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
-  const proto = rawProto === 'https' || rawProto === 'http' ? rawProto : 'http';
-  const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
-  if (/^[a-zA-Z0-9.-]+(:\d{1,5})?$/.test(rawHost)) {
-    return `${proto}://${rawHost}`;
-  }
-  return `http://${HOST}:${PORT}`;
-}
-
-function normalizeSpaRoute(pathname) {
-  if (!pathname || pathname === '/') return '/';
-  return pathname.replace(/\/+$/, '').toLowerCase() || '/';
-}
 
 const HTML_CSP = [
   "default-src 'self'",
@@ -225,47 +190,11 @@ const server = createServer(async (req, res) => {
     }
 
     if (pathname === '/robots.txt' && (req.method === 'GET' || req.method === 'HEAD')) {
-      const origin = getRequestOrigin(req);
-      const robotsBody = [
-        'User-agent: *',
-        'Allow: /',
-        'Disallow: /api/',
-        'Disallow: /private/',
-        'Disallow: /data/',
-        'Disallow: /server/',
-        '',
-        `Sitemap: ${origin}/sitemap.xml`,
-        '',
-      ].join('\n');
-      res.writeHead(200, {
-        'Content-Type': 'text/plain; charset=utf-8',
-        'Content-Length': Buffer.byteLength(robotsBody, 'utf8'),
-        'Cache-Control': 'public, max-age=3600',
-        'X-Content-Type-Options': 'nosniff',
-      });
-      return req.method === 'HEAD' ? res.end() : res.end(robotsBody);
+      return sendRobotsResponse(req, res, `http://${HOST}:${PORT}`);
     }
 
     if (pathname === '/sitemap.xml' && (req.method === 'GET' || req.method === 'HEAD')) {
-      const origin = getRequestOrigin(req);
-      const lastmod = '2026-12-11';
-      const xmlBody = [
-        '<?xml version="1.0" encoding="UTF-8"?>',
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-        ...SITEMAP_ROUTES.map(
-          (item) =>
-            `  <url>\n    <loc>${origin}${item.path}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>${item.changefreq}</changefreq>\n    <priority>${item.priority}</priority>\n  </url>`
-        ),
-        '</urlset>',
-        '',
-      ].join('\n');
-      res.writeHead(200, {
-        'Content-Type': 'application/xml; charset=utf-8',
-        'Content-Length': Buffer.byteLength(xmlBody, 'utf8'),
-        'Cache-Control': 'public, max-age=3600',
-        'X-Content-Type-Options': 'nosniff',
-      });
-      return req.method === 'HEAD' ? res.end() : res.end(xmlBody);
+      return sendSitemapResponse(req, res, `http://${HOST}:${PORT}`);
     }
 
     let file = join(ROOT, pathname);
@@ -313,7 +242,7 @@ const server = createServer(async (req, res) => {
 
     if (file === INDEX) {
       headers['Content-Security-Policy'] = HTML_CSP;
-      const origin = getRequestOrigin(req);
+      const origin = getRequestOrigin(req, `http://${HOST}:${PORT}`);
       const normalized = normalizeSpaRoute(pathname);
       const canonicalRoute =
         normalized === '/overview' || normalized === '/home' || normalized === '/index.html'

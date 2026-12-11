@@ -7,6 +7,7 @@ import {
   constantTimeEqualSecret,
   escapeCsvCell,
   extractAdminKey,
+  getWritableDataDir,
   normalizeIndianMobile,
   readJsonRequestBody,
   readJsonlRecords,
@@ -34,7 +35,7 @@ let inMemoryFallbackSecret = null;
 export { sendJsonResponse, normalizeIndianMobile };
 
 export function getBrochurePaths(rootDir = process.cwd()) {
-  const dataDir = path.join(rootDir, 'data');
+  const dataDir = getWritableDataDir(rootDir);
   return {
     dataDir,
     enquiriesFile: path.join(dataDir, 'brochure-enquiries.jsonl'),
@@ -123,6 +124,9 @@ export async function verifyBrochureAccessToken(token, rootDir = process.cwd()) 
   const records = await readJsonlRecords(enquiriesFile);
   const matched = records.find((item) => item.referenceId === payload.ref);
   if (!matched) {
+    if (process.env.VERCEL && records.length === 0 && /^DS-BR-[A-Z0-9]+$/.test(payload.ref)) {
+      return { valid: true, enquiry: { referenceId: payload.ref }, payload };
+    }
     return { valid: false, reason: 'Unauthorized brochure access token.' };
   }
 

@@ -1,4 +1,5 @@
 import { appendFile, mkdir } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 
 const RATE_LIMIT_BUCKETS = new Map();
@@ -78,7 +79,10 @@ async function writeLogLine(rootDir, level, event, details = {}) {
   }
 
   try {
-    const dataDir = path.join(rootDir, 'data');
+    const dataDir =
+      process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME
+        ? path.join(os.tmpdir(), 'diwali-skyz-data')
+        : path.join(rootDir, 'data');
     if (!dirEnsured) {
       await mkdir(dataDir, { recursive: true });
       dirEnsured = true;

@@ -1,5 +1,14 @@
 import crypto from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+
+export function getWritableDataDir(rootDir = process.cwd()) {
+  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    return path.join(os.tmpdir(), 'diwali-skyz-data');
+  }
+  return path.join(rootDir, 'data');
+}
 
 export class PayloadTooLargeError extends Error {
   constructor(message = 'Request payload too large.') {
@@ -39,6 +48,42 @@ export function sendJsonResponse(res, statusCode, payload, extraHeaders = {}) {
 }
 
 export function readJsonRequestBody(req, maxBytes = 16 * 1024) {
+  if (req.body !== undefined) {
+    try {
+      if (typeof req.body === 'string') {
+        if (Buffer.byteLength(req.body, 'utf8') > maxBytes) {
+          return Promise.reject(new PayloadTooLargeError());
+        }
+        const parsed = req.body.trim() ? JSON.parse(req.body) : {};
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          return Promise.reject(new InvalidJsonError('JSON body must be an object.'));
+        }
+        return Promise.resolve(parsed);
+      }
+      if (Buffer.isBuffer(req.body)) {
+        if (req.body.length > maxBytes) {
+          return Promise.reject(new PayloadTooLargeError());
+        }
+        const raw = req.body.toString('utf8').trim();
+        const parsed = raw ? JSON.parse(raw) : {};
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          return Promise.reject(new InvalidJsonError('JSON body must be an object.'));
+        }
+        return Promise.resolve(parsed);
+      }
+      if (typeof req.body === 'object' && req.body !== null && !Array.isArray(req.body)) {
+        const serializedBytes = Buffer.byteLength(JSON.stringify(req.body), 'utf8');
+        if (serializedBytes > maxBytes) {
+          return Promise.reject(new PayloadTooLargeError());
+        }
+        return Promise.resolve(req.body);
+      }
+      return Promise.reject(new InvalidJsonError('JSON body must be an object.'));
+    } catch {
+      return Promise.reject(new InvalidJsonError());
+    }
+  }
+
   return new Promise((resolve, reject) => {
     const chunks = [];
     let total = 0;

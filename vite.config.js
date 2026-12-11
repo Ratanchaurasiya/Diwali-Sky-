@@ -7,6 +7,7 @@ import {
   handleBrochureEnquiryPost,
   sendJsonResponse,
 } from './server/brochureService.js';
+import { sendRobotsResponse, sendSitemapResponse } from './server/seoRoutes.js';
 import { handleSiteVisitPost, handleSiteVisitsList } from './server/siteVisitService.js';
 
 function devSiteVisitApiPlugin() {
@@ -34,6 +35,16 @@ function devSiteVisitApiPlugin() {
           success: false,
           message: 'Direct access to data files is disabled.',
         });
+      });
+
+      server.middlewares.use('/robots.txt', (req, res, next) => {
+        if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+        return sendRobotsResponse(req, res, 'http://localhost:5173');
+      });
+
+      server.middlewares.use('/sitemap.xml', (req, res, next) => {
+        if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+        return sendSitemapResponse(req, res, 'http://localhost:5173');
       });
 
       server.middlewares.use('/api/health', (req, res, next) => {

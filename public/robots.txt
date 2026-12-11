@@ -1,8 +1,0 @@
-User-agent: *
-Allow: /
-Disallow: /api/
-Disallow: /private/
-Disallow: /data/
-Disallow: /server/
-
-Sitemap: /sitemap.xml

@@ -75,7 +75,7 @@ export default function HeroGoldOfferSticker({ onOpenOfferVideo }) {
 
         {/* Scene 1: Urvashi Entrance First (Remains Permanently Visible) */}
         <motion.img
-          src="/images/urvashi-offer.png"
+          src="/images/urvashi-offer.webp"
           alt="Urvashi presenting the 100 Gram 24K Fine Gold Offer"
           width={731}
           height={1024}
@@ -287,7 +287,7 @@ export default function HeroGoldOfferSticker({ onOpenOfferVideo }) {
                     {/* Preserved Original 100g 24K Ornate Gold Bar (20% Smaller) */}
                     <div className="relative z-10 flex justify-center my-0.5">
                       <img
-                        src="/images/gold-bar-100g.png"
+                        src="/images/gold-bar-100g.webp"
                         alt="100g Fine Gold 24K Bar"
                         width={266}
                         height={427}

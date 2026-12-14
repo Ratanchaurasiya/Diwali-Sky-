@@ -107,17 +107,17 @@ export default function Navbar({ currentPath, onNavigate }) {
         >
           <BrandLogo
             variant={scrolled && !mobileMenuOpen ? 'default' : 'light'}
-            className={scrolled ? 'h-10 sm:h-11' : 'h-11 sm:h-[50px]'}
+            className={scrolled ? 'h-[34px] sm:h-[37px]' : 'h-[37px] sm:h-[42px]'}
           />
           <span
             className={`w-px shrink-0 transition-colors ${
-              scrolled ? 'h-7 sm:h-8' : 'h-8 sm:h-9'
+              scrolled ? 'h-6 sm:h-[27px]' : 'h-[27px] sm:h-[31px]'
             } ${scrolled && !mobileMenuOpen ? 'bg-[#22233b]/25' : 'bg-white/35'}`}
             aria-hidden="true"
           />
           <AdvaityaLogo
             variant={scrolled && !mobileMenuOpen ? 'default' : 'light'}
-            className={scrolled ? 'h-6 sm:h-7' : 'h-7 sm:h-8'}
+            className={scrolled ? 'h-5 sm:h-6' : 'h-6 sm:h-[27px]'}
           />
         </button>
 

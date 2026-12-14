@@ -16,7 +16,7 @@ export default function PageLoader() {
         <div className="relative flex items-center justify-center">
           <div className="w-24 h-24 rounded-full border-2 border-[#d8deeb] border-t-[#22233b] animate-spin" />
           <div className="absolute inset-0 flex items-center justify-center">
-            <BrandLogo className="h-14" />
+            <BrandLogo className="h-12" />
           </div>
         </div>
 

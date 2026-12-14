@@ -4,7 +4,7 @@ import React from 'react';
  * DIWALI SKYZ official HD brand logo (1305x1443 transparent WebP).
  * Use variant="light" on dark backgrounds.
  */
-const BrandLogo = ({ variant = 'default', className = 'h-[41px]' }) => (
+const BrandLogo = ({ variant = 'default', className = 'h-12' }) => (
   <img
     src={variant === 'light' ? '/logo-light.webp' : '/logo.webp'}
     alt="DIWALI SKYZ — Vaishnodevi Circle, Ahmedabad"

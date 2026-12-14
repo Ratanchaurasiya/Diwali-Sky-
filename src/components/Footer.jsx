@@ -58,8 +58,8 @@ export default function Footer({ onNavigate, onOpenBrochure }) {
               className="inline-flex items-center gap-4 text-left cursor-pointer"
               aria-label="DIWALI SKYZ by Advaitya Projects home"
             >
-              <BrandLogo variant="light" className="h-12 sm:h-[54px]" />
-              <span className="w-px h-[34px] sm:h-[41px] bg-white/30 shrink-0" aria-hidden="true" />
+              <BrandLogo variant="light" className="h-14 sm:h-16" />
+              <span className="w-px h-10 sm:h-12 bg-white/30 shrink-0" aria-hidden="true" />
               <AdvaityaLogo variant="light" className="h-[27px] sm:h-[34px]" />
             </button>
 

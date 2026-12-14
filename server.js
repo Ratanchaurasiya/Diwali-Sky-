@@ -45,6 +45,8 @@ const TYPES = {
   '.ico': 'image/x-icon',
   '.pdf': 'application/pdf',
   '.mp4': 'video/mp4',
+  '.m3u8': 'application/vnd.apple.mpegurl',
+  '.ts': 'video/mp2t',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
 };

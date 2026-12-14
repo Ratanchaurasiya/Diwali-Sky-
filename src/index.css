@@ -1,11 +1,30 @@
 @import "tailwindcss";
 
+/* Dedicated Professional Numeral Font (Plus Jakarta Sans variable woff2, digits 0-9 only) */
+@font-face {
+  font-family: 'DiwaliNumerals';
+  src: url('./assets/fonts/PlusJakartaSans-Latin.woff2') format('woff2');
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0030-0039;
+}
+
+@font-face {
+  font-family: 'DiwaliNumerals';
+  src: url('./assets/fonts/PlusJakartaSans-Latin.woff2') format('woff2');
+  font-weight: 200 800;
+  font-style: italic;
+  font-display: swap;
+  unicode-range: U+0030-0039;
+}
+
 @theme {
-  --font-sans: 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
-  --font-serif: 'Cormorant Garamond', Georgia, serif;
-  --font-mono: 'Manrope', system-ui, sans-serif;
-  --font-cinzel: 'Manrope', system-ui, sans-serif;
-  --font-editorial: 'Cormorant Garamond', Georgia, serif;
+  --font-sans: 'DiwaliNumerals', 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  --font-serif: 'DiwaliNumerals', 'Cormorant Garamond', Georgia, serif;
+  --font-mono: 'DiwaliNumerals', 'Manrope', system-ui, sans-serif;
+  --font-cinzel: 'DiwaliNumerals', 'Manrope', system-ui, sans-serif;
+  --font-editorial: 'DiwaliNumerals', 'Cormorant Garamond', Georgia, serif;
 }
 
 /* DIWALI SKYZ - Brochure Midnight Navy, Porcelain Blue & Luxury Gold Design System */
@@ -17,7 +36,8 @@ html, body, #root {
   margin: 0;
   padding: 0;
   overflow-x: hidden;
-  font-family: 'Manrope', system-ui, Arial, sans-serif;
+  font-family: 'DiwaliNumerals', 'Manrope', system-ui, Arial, sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 @layer base {
@@ -42,15 +62,20 @@ html, body, #root {
   }
 
   body {
-    font-family: 'Manrope', system-ui, Arial, sans-serif;
+    font-family: 'DiwaliNumerals', 'Manrope', system-ui, Arial, sans-serif;
+    font-variant-numeric: lining-nums tabular-nums;
     background-color: #f3f5fa !important;
     color: #181a2f !important;
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
   }
 
+  body * {
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
   h1, h2, h3, h4 {
-    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-family: 'DiwaliNumerals', 'Cormorant Garamond', Georgia, serif;
     letter-spacing: -0.01em;
     color: #181a2f;
   }
@@ -58,11 +83,13 @@ html, body, #root {
 
 /* Reference Typography Helpers */
 .font-serif, .font-serif-brand, .font-editorial {
-  font-family: 'Cormorant Garamond', Georgia, serif !important;
+  font-family: 'DiwaliNumerals', 'Cormorant Garamond', Georgia, serif !important;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 .font-sans, .font-cinzel, .font-mono {
-  font-family: 'Manrope', system-ui, Arial, sans-serif !important;
+  font-family: 'DiwaliNumerals', 'Manrope', system-ui, Arial, sans-serif !important;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 @keyframes heroBarFill {

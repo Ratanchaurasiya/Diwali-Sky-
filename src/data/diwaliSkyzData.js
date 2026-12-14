@@ -36,8 +36,9 @@ export const PROJECT_INFO = {
       'https://www.google.com/maps/embed?pb=!4v1796970879608!6m8!1m7!1sCAoSFkNJSE0wb2dLRUlDQWdJQ3Z4c3poYnc.!2m2!1d23.1352308!2d72.5538883!3f339.8!4f0!5f0.7820865974627469',
     sampleHouseLocalUrl: '/videos/sample-house.mp4',
     sampleHouseShortUrl: '/videos/sample-house.mp4',
-    projectVideoEmbedUrl: 'https://drive.google.com/file/d/1zDU80fEJEiaqtyT4z_ErQhSpjgbseFom/preview',
-    projectVideoShortUrl: 'https://drive.google.com/drive/folders/1gOG2d12AUV05_Zhlcw5TV0Wimswy2iwu',
+    projectVideoLocalUrl: '/videos/Diwli_Skyz_Drone_Oct_V3.mp4',
+    projectVideoEmbedUrl: '/videos/Diwli_Skyz_Drone_Oct_V3.mp4',
+    projectVideoShortUrl: '/videos/Diwli_Skyz_Drone_Oct_V3.mp4',
   },
 };
 

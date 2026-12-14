@@ -16,6 +16,49 @@ import {
 import { MotionCard } from './MotionPrimitives';
 import { PROJECT_INFO } from '../data/diwaliSkyzData';
 
+const SHOWCASE_VIDEOS = [
+  {
+    id: 'drone',
+    indexBadge: '01',
+    eyebrow: 'Drone Film',
+    badgeText: 'Drone Presentation',
+    title: 'Official Project Video',
+    description:
+      'Soar over Tower A and Tower B at Vaishnodevi Circle to experience the twin-tower elevation, 80 ft. landscaped open courtyard, and direct S.P. Ring Road connectivity.',
+    tags: ['Twin Towers A & B', '80 Ft. Open Space', 'Vaishnodevi Circle'],
+    src: PROJECT_INFO.media.projectVideoLocalUrl,
+    poster: '/images/aerial-two-towers.webp',
+    posterAlt: 'DIWALI SKYZ Official Project Video aerial twin-tower thumbnail at Vaishnodevi Circle',
+    defaultDuration: '1:00',
+    linkHref: PROJECT_INFO.media.projectVideoShortUrl,
+    linkLabel: 'Drone Link',
+    LinkIcon: Film,
+    reverseLayout: false,
+    delay: 0.05,
+  },
+  {
+    id: 'sample',
+    indexBadge: '02',
+    eyebrow: 'Sample Flat Tour',
+    badgeText: 'Sample Flat Tour',
+    title: '3 BHK Sample House',
+    description:
+      'Step inside the actual ready-to-move 260 Sq. Yd. 3 BHK residence featuring sunlit living and dining spaces, three master suites, kitchen, and extra-large balcony.',
+    tags: ['260 Sq. Yd.', '3 Master Bedrooms', 'Ready-to-Move'],
+    src: PROJECT_INFO.media.sampleHouseLocalUrl,
+    poster: '/images/interior-living-dining.webp',
+    posterAlt: 'DIWALI SKYZ 3 BHK Sample House living and dining tour thumbnail',
+    defaultDuration: '1:14',
+    linkHref: PROJECT_INFO.media.sampleHouseShortUrl,
+    linkLabel: 'Sample Flat Link',
+    LinkIcon: Home,
+    reverseLayout: true,
+    delay: 0.08,
+  },
+];
+
+const SHOWCASE_VIDEO_MAP = Object.fromEntries(SHOWCASE_VIDEOS.map((item) => [item.id, item]));
+
 function formatDuration(seconds) {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
   const totalSeconds = Math.round(seconds);
@@ -36,8 +79,8 @@ function FullscreenVideoModal({ videoKey, onClose }) {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
 
-  const isSample = videoKey === 'sample';
-  const title = isSample ? '3 BHK Sample House' : 'Official Project Video';
+  const videoConfig = videoKey ? SHOWCASE_VIDEO_MAP[videoKey] : null;
+  const title = videoConfig?.title || 'Official Project Video';
 
   const handleClose = useCallback(() => {
     if (document.fullscreenElement) {
@@ -98,12 +141,14 @@ function FullscreenVideoModal({ videoKey, onClose }) {
   }, [videoKey, onClose, handleClose]);
 
   useEffect(() => {
-    if (!isSample) return;
+    if (!videoConfig) return;
     const el = videoRef.current;
     if (!el) return;
 
     el.muted = false;
     setIsMuted(false);
+    setCurrentTime(0);
+    setDuration(0);
     const playAttempt = el.play();
     if (playAttempt && typeof playAttempt.catch === 'function') {
       playAttempt.catch(() => {
@@ -115,7 +160,7 @@ function FullscreenVideoModal({ videoKey, onClose }) {
         });
       });
     }
-  }, [isSample, videoKey]);
+  }, [videoConfig, videoKey]);
 
   const toggleNativeFullscreen = () => {
     const container = modalRef.current;
@@ -129,7 +174,7 @@ function FullscreenVideoModal({ videoKey, onClose }) {
 
     if (typeof container.requestFullscreen === 'function') {
       container.requestFullscreen().catch(() => {});
-    } else if (isSample && videoRef.current?.webkitEnterFullscreen) {
+    } else if (videoRef.current?.webkitEnterFullscreen) {
       videoRef.current.webkitEnterFullscreen();
     }
   };
@@ -160,7 +205,7 @@ function FullscreenVideoModal({ videoKey, onClose }) {
     setCurrentTime(nextTime);
   };
 
-  if (!videoKey || typeof document === 'undefined') return null;
+  if (!videoConfig || typeof document === 'undefined') return null;
 
   return createPortal(
     <div
@@ -200,308 +245,102 @@ function FullscreenVideoModal({ videoKey, onClose }) {
       </div>
 
       {/* Aspect-Ratio Preserving Fullscreen Video Stage */}
-      {isSample ? (
-        <div className="relative w-full h-full flex items-center justify-center bg-black">
-          <video
-            ref={videoRef}
-            src={PROJECT_INFO.media.sampleHouseLocalUrl}
-            poster="/images/interior-living-dining.webp"
-            autoPlay
-            loop
-            playsInline
-            muted={isMuted}
-            onClick={togglePlayPause}
-            onPlay={() => setIsPlaying(true)}
-            onPause={() => setIsPlaying(false)}
-            onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-            onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
-            onVolumeChange={(e) => setIsMuted(e.currentTarget.muted || e.currentTarget.volume === 0)}
-            className="w-full h-full max-w-full max-h-full object-contain bg-black cursor-pointer"
+      <div className="relative w-full h-full flex items-center justify-center bg-black">
+        <video
+          ref={videoRef}
+          src={videoConfig.src}
+          poster={videoConfig.poster}
+          autoPlay
+          loop
+          playsInline
+          muted={isMuted}
+          controlsList="nodownload"
+          draggable="false"
+          onClick={togglePlayPause}
+          onPlay={() => setIsPlaying(true)}
+          onPause={() => setIsPlaying(false)}
+          onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+          onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
+          onVolumeChange={(e) => setIsMuted(e.currentTarget.muted || e.currentTarget.volume === 0)}
+          className="w-full h-full max-w-full max-h-full object-contain bg-black cursor-pointer"
+        />
+
+        {/* Bottom Custom Playback & Audio Bar */}
+        <div className="fixed bottom-0 inset-x-0 z-30 px-4 sm:px-8 pt-10 pb-5 sm:pb-6 bg-gradient-to-t from-black/90 via-black/55 to-transparent flex flex-col gap-3">
+          <input
+            type="range"
+            min={0}
+            max={duration || 100}
+            step={0.1}
+            value={Math.min(currentTime, duration || 100)}
+            onChange={handleSeek}
+            aria-label="Seek video position"
+            className="w-full h-1.5 accent-[#c49a52] cursor-pointer rounded-full"
           />
 
-          {/* Bottom Custom Playback & Audio Bar for Sample House Video */}
-          <div className="fixed bottom-0 inset-x-0 z-30 px-4 sm:px-8 pt-10 pb-5 sm:pb-6 bg-gradient-to-t from-black/90 via-black/55 to-transparent flex flex-col gap-3">
-            <input
-              type="range"
-              min={0}
-              max={duration || 100}
-              step={0.1}
-              value={Math.min(currentTime, duration || 100)}
-              onChange={handleSeek}
-              aria-label="Seek video position"
-              className="w-full h-1.5 accent-[#c49a52] cursor-pointer rounded-full"
-            />
-
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 sm:gap-3">
-                <button
-                  type="button"
-                  onClick={togglePlayPause}
-                  aria-label={isPlaying ? 'Pause video' : 'Play video'}
-                  className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 rounded-full bg-[#c49a52] hover:bg-[#9e7839] text-white text-xs font-sans font-semibold uppercase tracking-[0.15em] transition-colors cursor-pointer"
-                >
-                  {isPlaying ? (
-                    <>
-                      <Pause className="w-3.5 h-3.5" />
-                      <span>Pause</span>
-                    </>
-                  ) : (
-                    <>
-                      <Play className="w-3.5 h-3.5 fill-current" />
-                      <span>Play</span>
-                    </>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={toggleMute}
-                  aria-label={isMuted ? 'Unmute video' : 'Mute video'}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#22233b]/90 border border-white/25 hover:border-[#c49a52] text-white text-xs font-sans font-semibold uppercase tracking-[0.12em] transition-colors cursor-pointer"
-                >
-                  {isMuted ? (
-                    <>
-                      <VolumeX className="w-4 h-4 text-[#e3c383]" />
-                      <span>Unmute</span>
-                    </>
-                  ) : (
-                    <>
-                      <Volume2 className="w-4 h-4 text-[#e3c383]" />
-                      <span>Mute</span>
-                    </>
-                  )}
-                </button>
-
-                <span className="text-xs font-sans text-white/80 tabular-nums ml-1">
-                  {formatDuration(currentTime)} / {formatDuration(duration)}
-                </span>
-              </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 sm:gap-3">
+              <button
+                type="button"
+                onClick={togglePlayPause}
+                aria-label={isPlaying ? 'Pause video' : 'Play video'}
+                className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 rounded-full bg-[#c49a52] hover:bg-[#9e7839] text-white text-xs font-sans font-semibold uppercase tracking-[0.15em] transition-colors cursor-pointer"
+              >
+                {isPlaying ? (
+                  <>
+                    <Pause className="w-3.5 h-3.5" />
+                    <span>Pause</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>Play</span>
+                  </>
+                )}
+              </button>
 
               <button
                 type="button"
-                onClick={handleClose}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/25 text-white text-xs font-sans font-semibold uppercase tracking-[0.14em] transition-colors cursor-pointer"
+                onClick={toggleMute}
+                aria-label={isMuted ? 'Unmute video' : 'Mute video'}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#22233b]/90 border border-white/25 hover:border-[#c49a52] text-white text-xs font-sans font-semibold uppercase tracking-[0.12em] transition-colors cursor-pointer"
               >
-                <X className="w-3.5 h-3.5" />
-                <span>Exit</span>
+                {isMuted ? (
+                  <>
+                    <VolumeX className="w-4 h-4 text-[#e3c383]" />
+                    <span>Unmute</span>
+                  </>
+                ) : (
+                  <>
+                    <Volume2 className="w-4 h-4 text-[#e3c383]" />
+                    <span>Mute</span>
+                  </>
+                )}
               </button>
+
+              <span className="text-xs font-sans text-white/80 tabular-nums ml-1">
+                {formatDuration(currentTime)} / {formatDuration(duration)}
+              </span>
             </div>
-          </div>
-        </div>
-      ) : (
-        <div className="relative w-full h-full flex items-center justify-center bg-black">
-          <div className="relative w-full max-w-[177.78vh] h-full max-h-[56.25vw] bg-black flex items-center justify-center">
-            <iframe
-              title="Official Project Video — Fullscreen Player"
-              src={PROJECT_INFO.media.projectVideoEmbedUrl}
-              className="w-full h-full border-0 bg-black"
-              allow="autoplay; fullscreen"
-              allowFullScreen
-            />
-            {/* Guard Drive's built-in top-right pop-out icon so it does not open a new browser tab */}
+
             <button
               type="button"
               onClick={handleClose}
-              aria-label="Close fullscreen video"
-              title="Exit Fullscreen"
-              className="absolute top-2.5 right-2.5 z-20 w-12 h-12 rounded-full bg-[#22233b]/95 border border-[#c49a52]/70 text-white hover:bg-[#c49a52] flex items-center justify-center shadow-lg cursor-pointer transition-colors"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/25 text-white text-xs font-sans font-semibold uppercase tracking-[0.14em] transition-colors cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              <X className="w-3.5 h-3.5" />
+              <span>Exit</span>
             </button>
           </div>
         </div>
-      )}
+      </div>
     </div>,
     document.body
   );
 }
 
-function OfficialProjectVideoRow({
-  isActive,
-  onPlay,
-  onPause,
-  onOpenFullscreen,
-  onVisibilityChange,
-}) {
-  const rowRef = useRef(null);
-
-  useEffect(() => {
-    const node = rowRef.current;
-    if (!node || typeof IntersectionObserver === 'undefined') return undefined;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (entry) {
-          onVisibilityChange('drone', entry.intersectionRatio);
-        }
-      },
-      { threshold: [0, 0.15, 0.35, 0.55, 0.75] }
-    );
-
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [onVisibilityChange]);
-
-  const handleTogglePlay = () => {
-    if (isActive) {
-      onPause('drone');
-    } else {
-      onPlay('drone');
-    }
-  };
-
-  return (
-    <MotionCard
-      as="article"
-      delay={0.05}
-      hoverY={-3}
-      className="bg-white border border-[#d8deeb] rounded-[20px] p-4 sm:p-6 lg:p-7 shadow-sm transition-colors hover:border-[#c49a52]/80"
-    >
-      <div ref={rowRef} className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">
-        {/* Left: Independent Cinema Frame & Thumbnail */}
-        <div className="lg:col-span-7 relative aspect-[16/9] w-full rounded-[14px] overflow-hidden bg-[#16182c]">
-          {!isActive ? (
-            <div className="relative w-full h-full group">
-              <img
-                src="/images/aerial-two-towers.webp"
-                alt="DIWALI SKYZ Official Project Video aerial twin-tower thumbnail at Vaishnodevi Circle"
-                loading="lazy"
-                decoding="async"
-                className="w-full h-full object-cover opacity-85 group-hover:opacity-70 group-hover:scale-[1.03] transition-all duration-700"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#16182c]/70 via-[#16182c]/15 to-transparent pointer-events-none" />
-
-              <div className="absolute top-4 left-4 right-16 flex items-center justify-between gap-2 pointer-events-none">
-                <span className="px-3 py-1 rounded-full bg-[#22233b]/85 backdrop-blur-md border border-white/15 text-[#e3c383] text-[10px] font-sans font-bold uppercase tracking-[0.2em]">
-                  Drone Presentation
-                </span>
-                <span className="px-3 py-1 rounded-full bg-[#22233b]/85 backdrop-blur-md border border-white/15 text-white text-[11px] font-sans font-medium">
-                  Aerial Film
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => onOpenFullscreen('drone')}
-                aria-label="Open Official Project Video in fullscreen"
-                className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[76px] h-[76px] sm:w-[92px] sm:h-[92px] rounded-full bg-[#22233b]/55 backdrop-blur-md grid place-items-center text-white transition-transform duration-300 group-hover:scale-105 cursor-pointer border-0"
-              >
-                <span className="absolute -inset-3 rounded-full border border-[#e3c383]/50 animate-play-ring pointer-events-none" />
-                <Play className="w-6 h-6 sm:w-7 sm:h-7 fill-white stroke-none ml-1" />
-              </button>
-            </div>
-          ) : (
-            <iframe
-              title="Official Project Video — Aerial Twin-Tower Film"
-              src={PROJECT_INFO.media.projectVideoEmbedUrl}
-              className="w-full h-full border-0 bg-[#16182c]"
-              allow="autoplay; fullscreen"
-              allowFullScreen
-            />
-          )}
-
-          {/* Top-Right Fullscreen Circle Trigger (intercepts Drive pop-out button when active) */}
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenFullscreen('drone');
-            }}
-            aria-label="Open Official Project Video in fullscreen"
-            title="Fullscreen View"
-            className="absolute top-2.5 right-2.5 z-20 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#16182c]/90 backdrop-blur-md border border-[#e3c383]/60 text-white hover:bg-[#c49a52] hover:border-[#c49a52] flex items-center justify-center transition-colors shadow-lg cursor-pointer"
-          >
-            <Maximize2 className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
-          </button>
-        </div>
-
-        {/* Right: Editorial Details & Independent Controls */}
-        <div className="lg:col-span-5 flex flex-col justify-between gap-6 px-1 sm:px-2 lg:px-0">
-          <div className="space-y-4">
-            <div className="flex items-center justify-between gap-3">
-              <span className="inline-flex items-center gap-2 text-[11px] font-sans font-bold uppercase tracking-[0.22em] text-[#c49a52]">
-                <span className="w-6 h-6 rounded-full bg-[#eef2f9] border border-[#d8deeb] text-[#22233b] inline-flex items-center justify-center text-[10px] tracking-normal">
-                  01
-                </span>
-                Drone Film
-              </span>
-              <span className="text-[11px] font-sans font-semibold uppercase tracking-[0.14em] text-[#646b86]">
-                {isActive ? 'Player Active' : 'Aerial View'}
-              </span>
-            </div>
-
-            <h3 className="font-serif font-semibold text-[clamp(26px,2.8vw,36px)] leading-[1.1] text-[#181a2f] m-0">
-              Official Project Video
-            </h3>
-
-            <p className="text-sm sm:text-[15px] text-[#4b516b] leading-relaxed m-0">
-              Soar over Tower A and Tower B at Vaishnodevi Circle to experience the twin-tower elevation, 80 ft. landscaped open courtyard, and direct S.P. Ring Road connectivity.
-            </p>
-
-            <div className="flex flex-wrap gap-2 pt-1">
-              {['Twin Towers A & B', '80 Ft. Open Space', 'Vaishnodevi Circle'].map((tag) => (
-                <span
-                  key={tag}
-                  className="px-3 py-1 rounded-full bg-[#f3f5fa] border border-[#d8deeb] text-[11px] font-medium text-[#393d58]"
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          <div className="pt-5 border-t border-[#d8deeb] flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={handleTogglePlay}
-              aria-pressed={isActive}
-              className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-semibold uppercase tracking-[0.15em] transition-colors cursor-pointer ${
-                isActive
-                  ? 'bg-[#f3f5fa] text-[#181a2f] border border-[#c49a52] hover:bg-[#22233b] hover:text-white'
-                  : 'bg-[#22233b] text-white border border-[#22233b] hover:bg-[#c49a52] hover:border-[#c49a52]'
-              }`}
-            >
-              {isActive ? (
-                <>
-                  <Pause className="w-3.5 h-3.5" />
-                  <span>Pause Video</span>
-                </>
-              ) : (
-                <>
-                  <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>Play Video</span>
-                </>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onOpenFullscreen('drone')}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full border border-[#d8deeb] bg-[#f3f5fa] hover:border-[#c49a52] text-xs font-semibold text-[#181a2f] transition-colors cursor-pointer"
-            >
-              <Maximize2 className="w-3.5 h-3.5 text-[#c49a52]" />
-              <span>Fullscreen</span>
-            </button>
-
-            <a
-              href={PROJECT_INFO.media.projectVideoShortUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full border border-[#d8deeb] bg-[#f3f5fa] hover:border-[#c49a52] text-xs font-semibold text-[#181a2f] transition-colors"
-            >
-              <Film className="w-3.5 h-3.5 text-[#c49a52]" />
-              <span>Drone Link</span>
-              <ExternalLink className="w-3 h-3 text-[#c49a52]" />
-            </a>
-          </div>
-        </div>
-      </div>
-    </MotionCard>
-  );
-}
-
-function SampleHouseVideoRow({
+function ShowcaseVideoRow({
+  config,
   isActive,
   onPlay,
   onPause,
@@ -514,7 +353,9 @@ function SampleHouseVideoRow({
   const [hasPlayedOnce, setHasPlayedOnce] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
-  const [durationLabel, setDurationLabel] = useState('1:14');
+  const [durationLabel, setDurationLabel] = useState(config.defaultDuration);
+
+  const { id, LinkIcon } = config;
 
   useEffect(() => {
     const node = rowRef.current;
@@ -524,7 +365,7 @@ function SampleHouseVideoRow({
       (entries) => {
         const entry = entries[0];
         if (entry) {
-          onVisibilityChange('sample', entry.intersectionRatio);
+          onVisibilityChange(id, entry.intersectionRatio);
         }
       },
       { threshold: [0, 0.15, 0.35, 0.55, 0.75] }
@@ -532,7 +373,7 @@ function SampleHouseVideoRow({
 
     observer.observe(node);
     return () => observer.disconnect();
-  }, [onVisibilityChange]);
+  }, [id, onVisibilityChange]);
 
   useEffect(() => {
     const el = videoRef.current;
@@ -557,10 +398,10 @@ function SampleHouseVideoRow({
     if (!el) return;
 
     if (!isActive || el.paused) {
-      onPlay('sample');
+      onPlay(id);
       el.play().catch(() => {});
     } else {
-      onPause('sample');
+      onPause(id);
       el.pause();
     }
   };
@@ -583,20 +424,26 @@ function SampleHouseVideoRow({
   return (
     <MotionCard
       as="article"
-      delay={0.08}
+      delay={config.delay}
       hoverY={-3}
       className="bg-white border border-[#d8deeb] rounded-[20px] p-4 sm:p-6 lg:p-7 shadow-sm transition-colors hover:border-[#c49a52]/80"
     >
       <div ref={rowRef} className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">
-        {/* Desktop Right / Mobile Top: Independent Cinema Video Player & Thumbnail */}
-        <div className="lg:col-span-7 lg:order-2 relative aspect-[16/9] w-full rounded-[14px] overflow-hidden bg-[#16182c]">
+        {/* Video Frame & Poster Thumbnail */}
+        <div
+          className={`lg:col-span-7 relative aspect-[16/9] w-full rounded-[14px] overflow-hidden bg-[#16182c] ${
+            config.reverseLayout ? 'lg:order-2' : ''
+          }`}
+        >
           <video
             ref={videoRef}
-            src={PROJECT_INFO.media.sampleHouseLocalUrl}
-            poster="/images/interior-living-dining.webp"
-            preload="auto"
+            src={config.src}
+            poster={config.poster}
+            preload="metadata"
             muted={isMuted}
             controls={hasPlayedOnce}
+            controlsList="nodownload"
+            draggable="false"
             loop
             playsInline
             onLoadedMetadata={handleLoadedMetadata}
@@ -604,7 +451,7 @@ function SampleHouseVideoRow({
               setHasPlayedOnce(true);
               setIsPlaying(true);
               if (!isActive) {
-                onPlay('sample');
+                onPlay(id);
               }
             }}
             onPause={() => {
@@ -614,7 +461,7 @@ function SampleHouseVideoRow({
                 return;
               }
               if (isActive) {
-                onPause('sample');
+                onPause(id);
               }
             }}
             onVolumeChange={(e) => setIsMuted(e.currentTarget.muted || e.currentTarget.volume === 0)}
@@ -624,17 +471,18 @@ function SampleHouseVideoRow({
           {!hasPlayedOnce && (
             <div className="absolute inset-0 group">
               <img
-                src="/images/interior-living-dining.webp"
-                alt="DIWALI SKYZ 3 BHK Sample House living and dining tour thumbnail"
+                src={config.poster}
+                alt={config.posterAlt}
                 loading="lazy"
                 decoding="async"
+                draggable="false"
                 className="w-full h-full object-cover opacity-85 group-hover:opacity-70 group-hover:scale-[1.03] transition-all duration-700"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-[#16182c]/70 via-[#16182c]/15 to-transparent pointer-events-none" />
 
               <div className="absolute top-4 left-4 right-16 flex items-center justify-between gap-2 pointer-events-none">
                 <span className="px-3 py-1 rounded-full bg-[#22233b]/85 backdrop-blur-md border border-white/15 text-[#e3c383] text-[10px] font-sans font-bold uppercase tracking-[0.2em]">
-                  Sample Flat Tour
+                  {config.badgeText}
                 </span>
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#22233b]/85 backdrop-blur-md border border-white/15 text-white text-[11px] font-sans font-semibold tabular-nums">
                   <Clock className="w-3 h-3 text-[#c49a52]" />
@@ -644,8 +492,8 @@ function SampleHouseVideoRow({
 
               <button
                 type="button"
-                onClick={() => onOpenFullscreen('sample')}
-                aria-label="Open 3 BHK Sample House video in fullscreen"
+                onClick={() => onOpenFullscreen(id)}
+                aria-label={`Open ${config.title} in fullscreen`}
                 className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[76px] h-[76px] sm:w-[92px] sm:h-[92px] rounded-full bg-[#22233b]/55 backdrop-blur-md grid place-items-center text-white transition-transform duration-300 group-hover:scale-105 cursor-pointer border-0"
               >
                 <span className="absolute -inset-3 rounded-full border border-[#e3c383]/50 animate-play-ring pointer-events-none" />
@@ -659,9 +507,9 @@ function SampleHouseVideoRow({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              onOpenFullscreen('sample');
+              onOpenFullscreen(id);
             }}
-            aria-label="Open 3 BHK Sample House video in fullscreen"
+            aria-label={`Open ${config.title} in fullscreen`}
             title="Fullscreen View"
             className="absolute top-2.5 right-2.5 z-20 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#16182c]/90 backdrop-blur-md border border-[#e3c383]/60 text-white hover:bg-[#c49a52] hover:border-[#c49a52] flex items-center justify-center transition-colors shadow-lg cursor-pointer"
           >
@@ -669,15 +517,19 @@ function SampleHouseVideoRow({
           </button>
         </div>
 
-        {/* Desktop Left / Mobile Bottom: Editorial Details & Independent Controls */}
-        <div className="lg:col-span-5 lg:order-1 flex flex-col justify-between gap-6 px-1 sm:px-2 lg:px-0">
+        {/* Editorial Details & Independent Controls */}
+        <div
+          className={`lg:col-span-5 flex flex-col justify-between gap-6 px-1 sm:px-2 lg:px-0 ${
+            config.reverseLayout ? 'lg:order-1' : ''
+          }`}
+        >
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-3">
               <span className="inline-flex items-center gap-2 text-[11px] font-sans font-bold uppercase tracking-[0.22em] text-[#c49a52]">
                 <span className="w-6 h-6 rounded-full bg-[#eef2f9] border border-[#d8deeb] text-[#22233b] inline-flex items-center justify-center text-[10px] tracking-normal">
-                  02
+                  {config.indexBadge}
                 </span>
-                Sample Flat Tour
+                {config.eyebrow}
               </span>
               <span className="inline-flex items-center gap-1.5 text-[11px] font-sans font-semibold uppercase tracking-[0.14em] text-[#646b86] tabular-nums">
                 <Clock className="w-3.5 h-3.5 text-[#c49a52]" />
@@ -686,15 +538,15 @@ function SampleHouseVideoRow({
             </div>
 
             <h3 className="font-serif font-semibold text-[clamp(26px,2.8vw,36px)] leading-[1.1] text-[#181a2f] m-0">
-              3 BHK Sample House
+              {config.title}
             </h3>
 
             <p className="text-sm sm:text-[15px] text-[#4b516b] leading-relaxed m-0">
-              Step inside the actual ready-to-move 260 Sq. Yd. 3 BHK residence featuring sunlit living and dining spaces, three master suites, kitchen, and extra-large balcony.
+              {config.description}
             </p>
 
             <div className="flex flex-wrap gap-2 pt-1">
-              {['260 Sq. Yd.', '3 Master Bedrooms', 'Ready-to-Move'].map((tag) => (
+              {config.tags.map((tag) => (
                 <span
                   key={tag}
                   className="px-3 py-1 rounded-full bg-[#f3f5fa] border border-[#d8deeb] text-[11px] font-medium text-[#393d58]"
@@ -733,7 +585,7 @@ function SampleHouseVideoRow({
               type="button"
               onClick={handleToggleMute}
               aria-pressed={!isMuted}
-              aria-label={isMuted ? 'Unmute 3 BHK Sample House video' : 'Mute 3 BHK Sample House video'}
+              aria-label={isMuted ? `Unmute ${config.title}` : `Mute ${config.title}`}
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full border border-[#d8deeb] bg-[#f3f5fa] hover:border-[#c49a52] text-xs font-semibold text-[#181a2f] transition-colors cursor-pointer"
             >
               {isMuted ? (
@@ -751,7 +603,7 @@ function SampleHouseVideoRow({
 
             <button
               type="button"
-              onClick={() => onOpenFullscreen('sample')}
+              onClick={() => onOpenFullscreen(id)}
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full border border-[#d8deeb] bg-[#f3f5fa] hover:border-[#c49a52] text-xs font-semibold text-[#181a2f] transition-colors cursor-pointer"
             >
               <Maximize2 className="w-3.5 h-3.5 text-[#c49a52]" />
@@ -759,13 +611,13 @@ function SampleHouseVideoRow({
             </button>
 
             <a
-              href={PROJECT_INFO.media.sampleHouseShortUrl}
+              href={config.linkHref}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full border border-[#d8deeb] bg-[#f3f5fa] hover:border-[#c49a52] text-xs font-semibold text-[#181a2f] transition-colors"
             >
-              <Home className="w-3.5 h-3.5 text-[#c49a52]" />
-              <span>Sample Flat Link</span>
+              <LinkIcon className="w-3.5 h-3.5 text-[#c49a52]" />
+              <span>{config.linkLabel}</span>
               <ExternalLink className="w-3 h-3 text-[#c49a52]" />
             </a>
           </div>
@@ -866,20 +718,17 @@ export default function VideoShowcaseSection() {
 
         {/* Alternating Editorial Split Video Rows */}
         <div className="space-y-7 sm:space-y-9">
-          <OfficialProjectVideoRow
-            isActive={activePlayingId === 'drone'}
-            onPlay={handlePlay}
-            onPause={handlePause}
-            onOpenFullscreen={handleOpenFullscreen}
-            onVisibilityChange={handleVisibilityChange}
-          />
-          <SampleHouseVideoRow
-            isActive={activePlayingId === 'sample'}
-            onPlay={handlePlay}
-            onPause={handlePause}
-            onOpenFullscreen={handleOpenFullscreen}
-            onVisibilityChange={handleVisibilityChange}
-          />
+          {SHOWCASE_VIDEOS.map((video) => (
+            <ShowcaseVideoRow
+              key={video.id}
+              config={video}
+              isActive={activePlayingId === video.id}
+              onPlay={handlePlay}
+              onPause={handlePause}
+              onOpenFullscreen={handleOpenFullscreen}
+              onVisibilityChange={handleVisibilityChange}
+            />
+          ))}
         </div>
       </div>
 

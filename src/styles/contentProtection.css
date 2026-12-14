@@ -1,0 +1,80 @@
+/* Centralized Website-Wide Content Protection
+ * Protects text, images, galleries, banners, backgrounds, and media across
+ * desktop, tablet, and mobile devices without breaking forms or interactions.
+ */
+
+html,
+body,
+body *,
+body *::before,
+body *::after {
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Preserve normal selection & editing inside form controls and editable regions */
+input,
+textarea,
+select,
+option,
+[contenteditable='true'],
+[contenteditable=''] {
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+/* Keep non-text form controls non-selectable */
+input[type='range'],
+input[type='checkbox'],
+input[type='radio'],
+input[type='button'],
+input[type='submit'],
+input[type='reset'] {
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+}
+
+/* Disable text highlight coloring outside editable controls */
+:not(input):not(textarea):not([contenteditable='true']):not([contenteditable=''])::selection {
+  background: transparent !important;
+  color: inherit !important;
+}
+
+:not(input):not(textarea):not([contenteditable='true']):not([contenteditable=''])::-moz-selection {
+  background: transparent !important;
+  color: inherit !important;
+}
+
+/* Prevent dragging and touch callouts on all visual media without disabling pointer events */
+img,
+picture,
+svg,
+video,
+canvas,
+a {
+  -webkit-user-drag: none;
+  -khtml-user-drag: none;
+  -moz-user-drag: none;
+  -o-user-drag: none;
+  user-drag: none;
+  -webkit-touch-callout: none;
+}
+
+img,
+picture,
+svg,
+video,
+canvas {
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+}

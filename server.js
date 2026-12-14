@@ -13,6 +13,7 @@ import {
 } from './server/brochureService.js';
 import { sendJsonResponse } from './server/httpUtils.js';
 import { getClientIp, logError, logInfo, logSecurityEvent } from './server/logger.js';
+import { DEFAULT_SITE_URL, NOT_FOUND_META, ROUTE_META } from './server/routeMeta.js';
 import {
   KNOWN_SPA_ROUTES,
   getRequestOrigin,
@@ -248,22 +249,60 @@ const server = createServer(async (req, res) => {
         normalized === '/overview' || normalized === '/home' || normalized === '/index.html'
           ? '/'
           : normalized;
+      const routeMeta = statusCode === 404 ? NOT_FOUND_META : ROUTE_META[canonicalRoute] || ROUTE_META['/'];
+      const pageUrl = `${origin}${statusCode === 404 ? '/' : canonicalRoute}`;
+
+      const escapeAttr = (value) =>
+        String(value)
+          .replaceAll('&', '&amp;')
+          .replaceAll('"', '&quot;')
+          .replaceAll('<', '&lt;')
+          .replaceAll('>', '&gt;');
 
       let html = INDEX_HTML_TEMPLATE
-        .replace('<meta property="og:url" content="/" />', `<meta property="og:url" content="${origin}${statusCode === 200 ? canonicalRoute : '/'}" />`)
-        .replaceAll('"/images/hero-twins-day.webp"', `"${origin}/images/hero-twins-day.webp"`);
+        .replaceAll(DEFAULT_SITE_URL, origin)
+        .replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeAttr(routeMeta.title)}</title>`)
+        .replace(
+          /<meta name="description" content="[^"]*"\s*\/>/,
+          `<meta name="description" content="${escapeAttr(routeMeta.description)}" />`
+        )
+        .replace(
+          /<meta name="robots" content="[^"]*"\s*\/>/,
+          `<meta name="robots" content="${escapeAttr(routeMeta.robots)}" />`
+        )
+        .replace(
+          /<meta property="og:url" content="[^"]*"\s*\/>/,
+          `<meta property="og:url" content="${escapeAttr(pageUrl)}" />`
+        )
+        .replace(
+          /<meta property="og:title" content="[^"]*"\s*\/>/,
+          `<meta property="og:title" content="${escapeAttr(routeMeta.title)}" />`
+        )
+        .replace(
+          /<meta property="og:description" content="[^"]*"\s*\/>/,
+          `<meta property="og:description" content="${escapeAttr(routeMeta.description)}" />`
+        )
+        .replace(
+          /<meta name="twitter:url" content="[^"]*"\s*\/>/,
+          `<meta name="twitter:url" content="${escapeAttr(pageUrl)}" />`
+        )
+        .replace(
+          /<meta name="twitter:title" content="[^"]*"\s*\/>/,
+          `<meta name="twitter:title" content="${escapeAttr(routeMeta.title)}" />`
+        )
+        .replace(
+          /<meta name="twitter:description" content="[^"]*"\s*\/>/,
+          `<meta name="twitter:description" content="${escapeAttr(routeMeta.description)}" />`
+        );
 
       if (statusCode === 404) {
         headers['X-Robots-Tag'] = 'noindex, follow';
         headers['Cache-Control'] = 'no-store';
-        html = html.replace(
-          '<meta name="robots" content="index, follow" />',
-          '<meta name="robots" content="noindex, follow" />'
-        );
+        html = html.replace(/<link rel="canonical" href="[^"]*"\s*\/>\n?/, '');
       } else {
         html = html.replace(
-          '</head>',
-          `  <link rel="canonical" href="${origin}${canonicalRoute}" />\n  </head>`
+          /<link rel="canonical" href="[^"]*"\s*\/>/,
+          `<link rel="canonical" href="${escapeAttr(pageUrl)}" />`
         );
       }
 

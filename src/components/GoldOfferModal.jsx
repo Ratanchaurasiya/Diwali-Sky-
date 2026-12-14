@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, Pause, Play, Sparkles, Volume2, VolumeX, X } from 'lucide-react';
 
-const PROMO_VIDEO_SRC = '/videos/100g-gold-offer-promo.mp4';
+const PROMO_VIDEO_SRC = '/videos/50g-gold-offer-promo.mp4';
 
 export default function GoldOfferModal({ isOpen, onClose, onBookVisit }) {
   const videoRef = useRef(null);
@@ -66,7 +66,7 @@ export default function GoldOfferModal({ isOpen, onClose, onBookVisit }) {
       className="fixed inset-0 z-[115] bg-[#070305]/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
       role="dialog"
       aria-modal="true"
-      aria-label="100 Gram Gold Offer promotional video"
+      aria-label="50 Gram Gold Offer promotional video"
       onClick={onClose}
     >
       <div
@@ -131,7 +131,7 @@ export default function GoldOfferModal({ isOpen, onClose, onBookVisit }) {
         <div className="px-4 py-3.5 bg-gradient-to-r from-[#17050c] via-[#220811] to-[#17050c] border-t border-[#d4af37]/30 flex items-center justify-between gap-2.5">
           <div className="min-w-0">
             <p className="font-serif text-sm sm:text-[15px] font-semibold text-[#fbe79e] tracking-wide truncate m-0">
-              100 GRAM GOLD OFFER
+              50 GRAM GOLD OFFER
             </p>
             <p className="text-[10px] font-sans uppercase tracking-[0.18em] text-[#d4af37] m-0 mt-0.5">
               24K Fine Gold

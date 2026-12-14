@@ -5,5 +5,5 @@ export default function handler(req, res) {
     res.writeHead(405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' });
     return res.end('Method Not Allowed');
   }
-  return sendSitemapResponse(req, res, 'https://diwali-skyz.vercel.app');
+  return sendSitemapResponse(req, res, 'https://diwali.rctechnosolutions.tech');
 }

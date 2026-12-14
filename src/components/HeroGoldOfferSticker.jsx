@@ -17,7 +17,7 @@ const SPARKLE_OFFSETS = [
 ];
 
 /**
- * Interactive 3D Sticker-Style 100g Gold Offer showcase anchored inside Hero.
+ * Interactive 3D Sticker-Style 50g Gold Offer showcase anchored inside Hero.
  * Sequence: Urvashi enters first, then the gold offer sticker pops out from her
  * pointing fingertip with a notification bounce, stays visible for 7 seconds,
  * and smoothly fades out while Urvashi remains on screen.
@@ -58,8 +58,8 @@ export default function HeroGoldOfferSticker({ onOpenOfferVideo }) {
       className="relative select-none pointer-events-auto flex items-end justify-end overflow-visible"
       style={{ perspective: '1000px' }}
     >
-      {/* Wrapper sized 30% larger for Urvashi with exact aspect ratio (731:1024) */}
-      <div className="relative w-[230px] sm:w-[267px] lg:w-[235px] xl:w-[272px] 2xl:w-[300px] aspect-[731/1024] overflow-visible">
+      {/* Wrapper sized for Urvashi with exact aspect ratio (731:1024) */}
+      <div className="relative w-[205px] sm:w-[267px] lg:w-[235px] xl:w-[272px] 2xl:w-[300px] aspect-[731/1024] overflow-visible">
         {/* Subtle Warm Burgundy-Gold Aura Behind Urvashi Silhouette */}
         <motion.div
           initial={prefersReducedMotion ? { opacity: 0.75 } : { opacity: 0, scale: 0.85 }}
@@ -76,7 +76,7 @@ export default function HeroGoldOfferSticker({ onOpenOfferVideo }) {
         {/* Scene 1: Urvashi Entrance First (Remains Permanently Visible) */}
         <motion.img
           src="/images/urvashi-offer.webp"
-          alt="Urvashi presenting the 100 Gram 24K Fine Gold Offer"
+          alt="Urvashi presenting the 50 Gram 24K Fine Gold Offer"
           width={731}
           height={1024}
           loading="eager"
@@ -84,7 +84,7 @@ export default function HeroGoldOfferSticker({ onOpenOfferVideo }) {
           initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 24, scale: 0.93 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.8, delay: 0.35, ease: LUXURY_EASE }}
-          className="relative z-10 w-full h-full object-contain drop-shadow-[0_18px_28px_rgba(0,0,0,0.65)] pointer-events-none"
+          className="relative z-10 block w-full h-full object-contain object-bottom drop-shadow-[0_18px_28px_rgba(0,0,0,0.65)] pointer-events-none"
         />
 
         {/* Scene 2 & 3: Fingertip Sparkles + 3D Sticker Pop-Out (Visible 7s, Fade Out, Loop) */}
@@ -209,7 +209,7 @@ export default function HeroGoldOfferSticker({ onOpenOfferVideo }) {
                   transformStyle: 'preserve-3d',
                   transformOrigin: '85% 78%',
                 }}
-                className="pointer-events-auto absolute z-30 -left-[71px] sm:-left-[81px] lg:-left-[73px] xl:-left-[82px] 2xl:-left-[88px] top-[15%] lg:top-[16.5%] w-[103px] sm:w-[119px] lg:w-[106px] xl:w-[120px] 2xl:w-[130px]"
+                className="pointer-events-auto absolute z-30 -left-[62px] sm:-left-[81px] lg:-left-[73px] xl:-left-[82px] 2xl:-left-[88px] top-[15%] lg:top-[16.5%] w-[98px] sm:w-[119px] lg:w-[106px] xl:w-[120px] 2xl:w-[130px]"
               >
                 {/* Subtle Golden Aura Behind Floating 3D Sticker */}
                 <motion.div
@@ -231,7 +231,7 @@ export default function HeroGoldOfferSticker({ onOpenOfferVideo }) {
                 <motion.button
                   type="button"
                   onClick={() => onOpenOfferVideo?.()}
-                  aria-label="100 Gram 24K Fine Gold Offer — click to watch promotional video"
+                  aria-label="50 Gram 24K Fine Gold Offer — click to watch promotional video"
                   animate={
                     prefersReducedMotion
                       ? undefined
@@ -284,11 +284,11 @@ export default function HeroGoldOfferSticker({ onOpenOfferVideo }) {
                       <Sparkles className="w-2 h-2 text-[#fbe79e] shrink-0" />
                     </div>
 
-                    {/* Preserved Original 100g 24K Ornate Gold Bar (20% Smaller) */}
+                    {/* 50g 24K Ornate Gold Bar */}
                     <div className="relative z-10 flex justify-center my-0.5">
                       <img
-                        src="/images/gold-bar-100g.webp"
-                        alt="100g Fine Gold 24K Bar"
+                        src="/images/gold-bar-50g.webp"
+                        alt="50g Fine Gold 24K Bar"
                         width={266}
                         height={427}
                         loading="eager"
@@ -317,7 +317,7 @@ export default function HeroGoldOfferSticker({ onOpenOfferVideo }) {
                     {/* Bold Metallic Gold Offer Typography */}
                     <div className="relative z-10 text-center mt-0.5 space-y-0.5">
                       <p className="font-serif font-bold text-[9.5px] sm:text-[10.5px] leading-tight tracking-[0.02em] whitespace-nowrap bg-gradient-to-r from-[#fff3b8] via-[#d4af37] to-[#fbe79e] bg-clip-text text-transparent drop-shadow-[0_2px_6px_rgba(212,175,55,0.4)] m-0">
-                        100 GRAM GOLD
+                        50 GRAM GOLD
                       </p>
                       <div className="inline-flex items-center justify-center px-1.5 py-0.5 rounded-full bg-gradient-to-r from-[#d4af37] to-[#b8860b] shadow-sm">
                         <span className="text-[6.5px] sm:text-[7px] font-sans font-extrabold uppercase tracking-[0.12em] text-[#140507] whitespace-nowrap">

@@ -222,8 +222,8 @@ const Hero = ({ onOpenBrochure, onOpenOfferVideo }) => {
               <HeroGoldOfferSticker onOpenOfferVideo={onOpenOfferVideo} />
             </div>
 
-            {/* Mobile & Tablet Placement */}
-            <div className="lg:hidden mt-8 flex justify-end sm:justify-center pr-2 sm:pr-0">
+            {/* Mobile & Tablet Placement (anchored flush onto the stats hairline) */}
+            <div className="lg:hidden mt-8 flex justify-center pl-12 sm:pl-16">
               <HeroGoldOfferSticker onOpenOfferVideo={onOpenOfferVideo} />
             </div>
           </div>
@@ -233,7 +233,7 @@ const Hero = ({ onOpenBrochure, onOpenOfferVideo }) => {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, delay: 0.45, ease: LUXURY_EASE }}
-            className="grid grid-cols-2 md:grid-cols-4 mt-12 sm:mt-14 border-t border-white/20"
+            className="grid grid-cols-2 md:grid-cols-4 mt-0 lg:mt-14 border-t border-white/20"
           >
             <div className="pt-6 pb-2 pr-4">
               <strong className="block font-serif text-[clamp(32px,3.6vw,48px)] font-semibold leading-none text-white">

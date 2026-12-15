@@ -60,7 +60,7 @@ export default function Footer({ onNavigate, onOpenBrochure }) {
             >
               <BrandLogo variant="light" className="h-14 sm:h-16" />
               <span className="w-px h-10 sm:h-12 bg-white/30 shrink-0" aria-hidden="true" />
-              <AdvaityaLogo variant="light" className="h-[27px] sm:h-[34px]" />
+              <AdvaityaLogo variant="light" className="h-[22px] sm:h-[27px]" />
             </button>
 
             <p className="text-[14px] text-[#a7aec4] max-w-[340px] leading-relaxed">

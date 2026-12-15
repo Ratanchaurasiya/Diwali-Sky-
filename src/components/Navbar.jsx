@@ -117,7 +117,7 @@ export default function Navbar({ currentPath, onNavigate }) {
           />
           <AdvaityaLogo
             variant={scrolled && !mobileMenuOpen ? 'default' : 'light'}
-            className={scrolled ? 'h-5 sm:h-6' : 'h-6 sm:h-[27px]'}
+            className={scrolled ? 'h-4 sm:h-[19px]' : 'h-[19px] sm:h-[22px]'}
           />
         </button>
 

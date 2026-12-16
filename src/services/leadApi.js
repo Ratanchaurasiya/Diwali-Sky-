@@ -51,27 +51,6 @@ export function parseBudgetRange(budget) {
   return { minBudget: normalized, maxBudget: '' };
 }
 
-function generateIdempotencyKey() {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-
-  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
-    const bytes = new Uint8Array(16);
-    crypto.getRandomValues(bytes);
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-  }
-
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
-    const rand = Math.floor(Math.random() * 16);
-    const val = char === 'x' ? rand : (rand & 0x3) | 0x8;
-    return val.toString(16);
-  });
-}
-
 function createFriendlyError(message, status = 0) {
   const error = new Error(message);
   error.status = status;
@@ -140,7 +119,7 @@ export async function submitLead(fields) {
         'Content-Type': 'application/json',
         Accept: 'application/json',
         'X-Project-Key': PROJECT_KEY,
-        'Idempotency-Key': generateIdempotencyKey(),
+        
       },
       body: JSON.stringify(payload),
       signal: controller.signal,

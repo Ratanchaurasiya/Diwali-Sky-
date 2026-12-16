@@ -13,6 +13,7 @@ dist-ssr
 /data/
 .vercel
 video Diwali sky/
+*.zip
 *.local
 
 # Editor directories and files

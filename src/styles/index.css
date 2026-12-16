@@ -1,0 +1,371 @@
+@import "tailwindcss";
+
+/* Dedicated Professional Numeral Font (Plus Jakarta Sans variable woff2, digits 0-9 only) */
+@font-face {
+  font-family: 'DiwaliNumerals';
+  src: url('../assets/fonts/PlusJakartaSans-Latin.woff2') format('woff2');
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0030-0039;
+}
+
+@font-face {
+  font-family: 'DiwaliNumerals';
+  src: url('../assets/fonts/PlusJakartaSans-Latin.woff2') format('woff2');
+  font-weight: 200 800;
+  font-style: italic;
+  font-display: swap;
+  unicode-range: U+0030-0039;
+}
+
+@theme {
+  --font-sans: 'DiwaliNumerals', 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  --font-serif: 'DiwaliNumerals', 'Cormorant Garamond', Georgia, serif;
+  --font-mono: 'DiwaliNumerals', 'Manrope', system-ui, sans-serif;
+  --font-cinzel: 'DiwaliNumerals', 'Manrope', system-ui, sans-serif;
+  --font-editorial: 'DiwaliNumerals', 'Cormorant Garamond', Georgia, serif;
+}
+
+/* DIWALI SKYZ - Brochure Midnight Navy, Porcelain Blue & Luxury Gold Design System */
+html, body, #root {
+  background-color: #f3f5fa !important;
+  color: #181a2f !important;
+  min-height: 100vh;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+  font-family: 'DiwaliNumerals', 'Manrope', system-ui, Arial, sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+@layer base {
+  :root {
+    --color-canvas-main: #f3f5fa;
+    --color-canvas-white: #ffffff;
+    --color-canvas-alt: #eef2f9;
+    --color-card-white: #ffffff;
+    --color-border-light: #d8deeb;
+    --color-border-subtle: #dde2ee;
+
+    --color-text-primary: #181a2f;
+    --color-text-secondary: #393d58;
+    --color-text-muted: #646b86;
+    --color-text-light: #a7aec4;
+
+    --color-navy-primary: #22233b;
+    --color-navy-deep: #16182c;
+    --color-gold-muted: #c49a52;
+    --color-gold-light: #e3c383;
+    --color-gold-dark: #9e7839;
+  }
+
+  body {
+    font-family: 'DiwaliNumerals', 'Manrope', system-ui, Arial, sans-serif;
+    font-variant-numeric: lining-nums tabular-nums;
+    background-color: #f3f5fa !important;
+    color: #181a2f !important;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body * {
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: 'DiwaliNumerals', 'Cormorant Garamond', Georgia, serif;
+    letter-spacing: -0.01em;
+    color: #181a2f;
+  }
+}
+
+/* Reference Typography Helpers */
+.font-serif, .font-serif-brand, .font-editorial {
+  font-family: 'DiwaliNumerals', 'Cormorant Garamond', Georgia, serif !important;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.font-sans, .font-cinzel, .font-mono {
+  font-family: 'DiwaliNumerals', 'Manrope', system-ui, Arial, sans-serif !important;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+@keyframes heroBarFill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.animate-hero-bar {
+  animation: heroBarFill 6s linear forwards;
+}
+
+@keyframes pulseRing {
+  0% {
+    transform: scale(0.85);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.32);
+    opacity: 0;
+  }
+}
+
+.animate-play-ring {
+  animation: pulseRing 2.4s infinite;
+}
+
+/* Sharp Text & Rendering Utilities */
+.text-sharp {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  transform: translateZ(0);
+}
+
+/* Luxury Editorial Styling Utilities */
+.editorial-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.editorial-eyebrow::before {
+  content: '';
+  width: 1.5rem;
+  height: 1px;
+  background-color: currentColor;
+  flex-shrink: 0;
+}
+
+@keyframes marqueeScroll {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  display: inline-flex;
+  white-space: nowrap;
+  will-change: transform;
+  animation: marqueeScroll 32s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+.bg-gold-muted {
+  background-color: #B69B65;
+}
+
+.text-gold-muted {
+  color: #B69B65;
+}
+
+.border-gold-subtle {
+  border-color: rgba(182, 155, 101, 0.4);
+}
+
+.border-charcoal-subtle {
+  border-color: #d8deeb;
+}
+
+/* Architectural Card & Panel Utilities (Brochure Blue & Crisp White) */
+.architectural-card {
+  background-color: #FFFFFF;
+  border: 1px solid #d8deeb;
+  box-shadow: 0 4px 25px -2px rgba(24, 26, 47, 0.05);
+  transition: border-color 0.3s ease, box-shadow 0.3s ease, transform 0.3s ease;
+}
+
+.architectural-card:hover {
+  border-color: #c49a52;
+  box-shadow: 0 8px 30px -4px rgba(34, 35, 59, 0.12);
+}
+
+.glass-panel {
+  background: #FFFFFF;
+  border: 1px solid #d8deeb;
+  box-shadow: 0 4px 25px -2px rgba(24, 26, 47, 0.05);
+}
+
+.glass-panel-gold {
+  background: #FFFFFF;
+  border: 1px solid rgba(182, 155, 101, 0.35);
+  box-shadow: 0 4px 25px -2px rgba(0, 0, 0, 0.04);
+}
+
+.glass-card-hover {
+  transition: all 0.3s ease;
+}
+
+.glass-card-hover:hover {
+  border-color: #B69B65;
+  box-shadow: 0 8px 30px -4px rgba(182, 155, 101, 0.15);
+}
+
+/* Legacy gradient fallbacks redirected to refined subtle tones */
+.bg-gold-gradient {
+  background: #B69B65;
+  color: #FFFFFF;
+}
+
+.text-gold-gradient {
+  color: #B69B65;
+}
+
+.border-gold-glow {
+  border: 1px solid rgba(182, 155, 101, 0.35);
+}
+
+/* Refined Luxury Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #edf1f8;
+}
+::-webkit-scrollbar-thumb {
+  background: #c5cde0;
+  border-radius: 2px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #22233b;
+}
+
+/* Luxury Architectural Animations */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes shimmerSweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes cursorBlink {
+  0%, 49% {
+    opacity: 1;
+  }
+  50%, 100% {
+    opacity: 0;
+  }
+}
+
+.animate-cursor-blink {
+  animation: cursorBlink 0.9s steps(1, end) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.shimmer-hover {
+  position: relative;
+  overflow: hidden;
+}
+
+.shimmer-hover::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(182, 155, 101, 0.15), transparent);
+  transform: translateX(-100%);
+  transition: transform 0.8s ease;
+}
+
+.shimmer-hover:hover::after {
+  transform: translateX(100%);
+}
+
+/* Modal Stacking Architecture & Isolated Viewport Overlay */
+#modal-root {
+  position: relative;
+  z-index: 99999;
+}
+
+.modal-backdrop-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 99999;
+  background-color: rgba(0, 0, 0, 0.82);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem 1rem;
+  box-sizing: border-box;
+  animation: modalOverlayFade 0.22s ease-out forwards;
+}
+
+@media (min-width: 640px) {
+  .modal-backdrop-overlay {
+    padding: 2.5rem 1.5rem;
+  }
+}
+
+.modal-dialog-container {
+  position: relative;
+  width: 100%;
+  margin: auto;
+  box-sizing: border-box;
+  animation: modalContentZoom 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes modalOverlayFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalContentZoom {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+

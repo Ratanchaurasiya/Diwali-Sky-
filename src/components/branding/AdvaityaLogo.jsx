@@ -4,7 +4,7 @@ import React from 'react';
  * ADVAITYA® PROJECTS — Official developer brand logo (1024x166 transparent WebP).
  * Use variant="light" on dark/transparent backgrounds, variant="default" on light backgrounds.
  */
-export default function AdvaityaLogo({ variant = 'default', className = 'h-[22px]' }) {
+export default function AdvaityaLogo({ variant = 'default', className = 'h-[19px]' }) {
   return (
     <img
       src={variant === 'light' ? '/advaitya-logo-light.webp' : '/advaitya-logo.webp'}

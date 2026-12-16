@@ -70,7 +70,7 @@ export default function Navbar() {
           />
           <AdvaityaLogo
             variant={scrolled && !mobileMenuOpen ? 'default' : 'light'}
-            className={scrolled ? 'h-[19px] sm:h-[22px]' : 'h-[22px] sm:h-[26px]'}
+            className={scrolled ? 'h-4 sm:h-[19px]' : 'h-[19px] sm:h-[22px]'}
           />
         </Link>
 

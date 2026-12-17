@@ -303,7 +303,7 @@ export default function SiteVisitSection({ onShowToast, headingAs = 'h2' }) {
                         value={formData.fullName}
                         onChange={(e) => updateField('fullName', e.target.value)}
                         aria-invalid={Boolean(errors.fullName)}
-                        className="w-full rounded-xl bg-[#f3f5fa] border border-[#d8deeb] px-4 py-3 text-sm text-[#181a2f] focus:outline-none focus:border-[#c49a52] focus:bg-white transition-colors"
+                        className="w-full min-h-[46px] rounded-xl bg-[#f3f5fa] border border-[#d8deeb] px-4 py-3 text-base sm:text-sm text-[#181a2f] focus:outline-none focus:border-[#c49a52] focus:bg-white transition-colors"
                       />
                       {errors.fullName && <p className="text-[11px] text-red-600">{errors.fullName}</p>}
                     </div>
@@ -323,7 +323,7 @@ export default function SiteVisitSection({ onShowToast, headingAs = 'h2' }) {
                         value={formData.mobile}
                         onChange={(e) => updateField('mobile', e.target.value)}
                         aria-invalid={Boolean(errors.mobile)}
-                        className="w-full rounded-xl bg-[#f3f5fa] border border-[#d8deeb] px-4 py-3 text-sm text-[#181a2f] focus:outline-none focus:border-[#c49a52] focus:bg-white transition-colors"
+                        className="w-full min-h-[46px] rounded-xl bg-[#f3f5fa] border border-[#d8deeb] px-4 py-3 text-base sm:text-sm text-[#181a2f] focus:outline-none focus:border-[#c49a52] focus:bg-white transition-colors"
                       />
                       {errors.mobile && <p className="text-[11px] text-red-600">{errors.mobile}</p>}
                     </div>
@@ -371,7 +371,7 @@ export default function SiteVisitSection({ onShowToast, headingAs = 'h2' }) {
                                 placeholder="name@example.com"
                                 value={formData.email}
                                 onChange={(e) => updateField('email', e.target.value)}
-                                className="w-full rounded-xl bg-[#f3f5fa] border border-[#d8deeb] px-4 py-3 text-sm text-[#181a2f] focus:outline-none focus:border-[#c49a52] focus:bg-white transition-colors"
+                                className="w-full min-h-[46px] rounded-xl bg-[#f3f5fa] border border-[#d8deeb] px-4 py-3 text-base sm:text-sm text-[#181a2f] focus:outline-none focus:border-[#c49a52] focus:bg-white transition-colors"
                               />
                               {errors.email && <p className="text-[11px] text-red-600">{errors.email}</p>}
                             </div>
@@ -384,7 +384,7 @@ export default function SiteVisitSection({ onShowToast, headingAs = 'h2' }) {
                                 id="sv-budget"
                                 value={formData.budget}
                                 onChange={(e) => updateField('budget', e.target.value)}
-                                className="w-full rounded-xl bg-[#f3f5fa] border border-[#d8deeb] px-4 py-3 text-sm text-[#181a2f] focus:outline-none focus:border-[#c49a52] focus:bg-white cursor-pointer transition-colors"
+                                className="w-full min-h-[46px] rounded-xl bg-[#f3f5fa] border border-[#d8deeb] px-4 py-3 text-base sm:text-sm text-[#181a2f] focus:outline-none focus:border-[#c49a52] focus:bg-white cursor-pointer transition-colors"
                               >
                                 <option value="">Select budget</option>
                                 <option value="1.10 Cr">₹1.10 Cr</option>
@@ -406,7 +406,7 @@ export default function SiteVisitSection({ onShowToast, headingAs = 'h2' }) {
                                 min={todayIso}
                                 value={formData.visitDate}
                                 onChange={(e) => updateField('visitDate', e.target.value)}
-                                className="w-full rounded-xl bg-[#f3f5fa] border border-[#d8deeb] px-4 py-3 text-sm text-[#181a2f] focus:outline-none focus:border-[#c49a52] focus:bg-white transition-colors"
+                                className="w-full min-h-[46px] rounded-xl bg-[#f3f5fa] border border-[#d8deeb] px-4 py-3 text-base sm:text-sm text-[#181a2f] focus:outline-none focus:border-[#c49a52] focus:bg-white transition-colors"
                               />
                               {errors.visitDate && <p className="text-[11px] text-red-600">{errors.visitDate}</p>}
                             </div>
@@ -419,7 +419,7 @@ export default function SiteVisitSection({ onShowToast, headingAs = 'h2' }) {
                                 id="sv-preference"
                                 value={formData.unitPreference}
                                 onChange={(e) => updateField('unitPreference', e.target.value)}
-                                className="w-full rounded-xl bg-[#f3f5fa] border border-[#d8deeb] px-4 py-3 text-sm text-[#181a2f] focus:outline-none focus:border-[#c49a52] focus:bg-white cursor-pointer transition-colors"
+                                className="w-full min-h-[46px] rounded-xl bg-[#f3f5fa] border border-[#d8deeb] px-4 py-3 text-base sm:text-sm text-[#181a2f] focus:outline-none focus:border-[#c49a52] focus:bg-white cursor-pointer transition-colors"
                               >
                                 <option value="">Select unit preference</option>
                                 <option value="3 BHK">3 BHK</option>
@@ -439,7 +439,7 @@ export default function SiteVisitSection({ onShowToast, headingAs = 'h2' }) {
                               placeholder="Any specific floor preference, Tower A/B request, or questions about the 3 BHK ready apartments..."
                               value={formData.message}
                               onChange={(e) => updateField('message', e.target.value)}
-                              className="w-full rounded-xl bg-[#f3f5fa] border border-[#d8deeb] px-4 py-3 text-sm text-[#181a2f] focus:outline-none focus:border-[#c49a52] focus:bg-white resize-none transition-colors"
+                              className="w-full rounded-xl bg-[#f3f5fa] border border-[#d8deeb] px-4 py-3 text-base sm:text-sm text-[#181a2f] focus:outline-none focus:border-[#c49a52] focus:bg-white resize-none transition-colors"
                             />
                           </div>
                         </div>

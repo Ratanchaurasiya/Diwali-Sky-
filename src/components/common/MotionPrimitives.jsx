@@ -1,14 +1,21 @@
 import React, { useRef } from 'react';
-import { motion, useScroll, useSpring, useTransform } from 'framer-motion';
+import { motion, useReducedMotion, useScroll, useSpring, useTransform } from 'framer-motion';
+import { isTouchViewport } from '../../utils/deviceCapabilities';
 
 const LUXURY_EASE = [0.22, 1, 0.36, 1];
 
+function useDisableParallax() {
+  const prefersReducedMotion = useReducedMotion();
+  return Boolean(prefersReducedMotion || isTouchViewport());
+}
+
 /**
  * Scroll-linked vertical parallax container for images and visual showcases.
- * Smoothly glides elements along with the user's scroll position.
+ * Automatically disables heavy scroll-linked transforms on reduced-motion and touch/mobile devices.
  */
 export function ParallaxFrame({ children, className = '', offset = 28 }) {
   const ref = useRef(null);
+  const disableParallax = useDisableParallax();
   const { scrollYProgress } = useScroll({
     target: ref,
     offset: ['start end', 'end start'],
@@ -19,7 +26,10 @@ export function ParallaxFrame({ children, className = '', offset = 28 }) {
 
   return (
     <div ref={ref} className={`overflow-hidden ${className}`}>
-      <motion.div style={{ y }} className="w-full h-full will-change-transform">
+      <motion.div
+        style={disableParallax ? undefined : { y }}
+        className={`w-full h-full ${disableParallax ? '' : 'will-change-transform'}`}
+      >
         {children}
       </motion.div>
     </div>
@@ -27,10 +37,11 @@ export function ParallaxFrame({ children, className = '', offset = 28 }) {
 }
 
 /**
- * Scroll-linked scale & elevation container for major showcase blocks (videos, floor plans, 360 tour).
+ * Scroll-linked scale & elevation container for major showcase blocks.
  */
 export function ScrollScaleFrame({ children, className = '' }) {
   const ref = useRef(null);
+  const disableParallax = useDisableParallax();
   const { scrollYProgress } = useScroll({
     target: ref,
     offset: ['start end', 'center center'],
@@ -44,12 +55,12 @@ export function ScrollScaleFrame({ children, className = '' }) {
   return (
     <motion.div
       ref={ref}
-      style={{ scale, y }}
+      style={disableParallax ? undefined : { scale, y }}
       initial={{ opacity: 0 }}
       whileInView={{ opacity: 1 }}
       viewport={{ once: true, amount: 0.08 }}
-      transition={{ duration: 0.6, ease: LUXURY_EASE }}
-      className={`will-change-transform ${className}`}
+      transition={{ duration: 0.55, ease: LUXURY_EASE }}
+      className={`${disableParallax ? '' : 'will-change-transform'} ${className}`}
     >
       {children}
     </motion.div>
@@ -67,14 +78,17 @@ export function MotionCard({
   as = 'div',
 }) {
   const Component = motion[as] || motion.div;
+  const isTouch = isTouchViewport();
 
   return (
     <Component
-      initial={{ opacity: 0, y: 24, scale: 0.985 }}
+      initial={{ opacity: 0, y: isTouch ? 12 : 20, scale: isTouch ? 1 : 0.99 }}
       whileInView={{ opacity: 1, y: 0, scale: 1 }}
       viewport={{ once: true, amount: 0.08 }}
-      whileHover={hoverY ? { y: hoverY, transition: { duration: 0.25, ease: LUXURY_EASE } } : undefined}
-      transition={{ duration: 0.55, delay, ease: LUXURY_EASE }}
+      whileHover={
+        hoverY && !isTouch ? { y: hoverY, transition: { duration: 0.25, ease: LUXURY_EASE } } : undefined
+      }
+      transition={{ duration: isTouch ? 0.35 : 0.5, delay: isTouch ? Math.min(delay, 0.12) : delay, ease: LUXURY_EASE }}
       className={className}
     >
       {children}
@@ -91,7 +105,7 @@ export function MotionItem({ children, className = '', delay = 0, y = 18 }) {
       initial={{ opacity: 0, y }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.08 }}
-      transition={{ duration: 0.5, delay, ease: LUXURY_EASE }}
+      transition={{ duration: 0.45, delay, ease: LUXURY_EASE }}
       className={className}
     >
       {children}

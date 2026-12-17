@@ -28,12 +28,16 @@ export default function EarthGlobe3D() {
     if (!container) return undefined;
 
     let renderer;
-    let frameId;
+    let frameId = null;
     let isDisposed = false;
+    let isVisible = true;
+    let loadedTexture = null;
 
     try {
       const width = container.clientWidth || 560;
       const height = container.clientHeight || 460;
+      const isCompactViewport = window.innerWidth < 768;
+      const pixelRatio = Math.min(window.devicePixelRatio || 1, isCompactViewport ? 1.5 : 2);
 
       const scene = new THREE.Scene();
 
@@ -50,8 +54,8 @@ export default function EarthGlobe3D() {
       };
       updateCameraFraming(width, height);
 
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer = new THREE.WebGLRenderer({ antialias: !isCompactViewport, alpha: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(pixelRatio);
       renderer.setSize(width, height);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       container.appendChild(renderer.domElement);
@@ -68,7 +72,6 @@ export default function EarthGlobe3D() {
       scene.add(rimLight);
 
       // Multi-depth twinkling starfield rendered via lightweight GPU shaders
-      const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
       const createTwinklingStarLayer = ({
         count,
         spreadX,
@@ -175,7 +178,7 @@ export default function EarthGlobe3D() {
       };
 
       const foregroundStars = createTwinklingStarLayer({
-        count: 250,
+        count: isCompactViewport ? 140 : 240,
         spreadX: 11.5,
         spreadY: 8.2,
         zMin: -6.2,
@@ -187,7 +190,7 @@ export default function EarthGlobe3D() {
       });
 
       const distantStars = createTwinklingStarLayer({
-        count: 320,
+        count: isCompactViewport ? 180 : 300,
         spreadX: 16.5,
         spreadY: 11.5,
         zMin: -12.0,
@@ -269,9 +272,13 @@ export default function EarthGlobe3D() {
       loader.load(
         '/images/earth-globe.webp',
         (texture) => {
-          if (isDisposed) return;
+          if (isDisposed) {
+            texture.dispose();
+            return;
+          }
+          loadedTexture = texture;
           texture.colorSpace = THREE.SRGBColorSpace;
-          texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+          texture.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 4);
           earthMat.map = texture;
           earthMat.needsUpdate = true;
           setIsLoading(false);
@@ -336,8 +343,24 @@ export default function EarthGlobe3D() {
         typeof window !== 'undefined' &&
         window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 
+      const shouldRun = () => !isDisposed && isVisible && !document.hidden;
+
+      const startLoop = () => {
+        if (frameId === null && shouldRun()) {
+          frameId = requestAnimationFrame(animate);
+        }
+      };
+
+      const stopLoop = () => {
+        if (frameId !== null) {
+          cancelAnimationFrame(frameId);
+          frameId = null;
+        }
+      };
+
       const animate = () => {
-        if (isDisposed) return;
+        frameId = null;
+        if (!shouldRun()) return;
         frameId = requestAnimationFrame(animate);
         const elapsed = clock.getElapsedTime();
 
@@ -379,15 +402,38 @@ export default function EarthGlobe3D() {
           }
         }
       };
-      animate();
+
+      const handleVisibilityChange = () => {
+        if (shouldRun()) startLoop();
+        else stopLoop();
+      };
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+
+      let intersectionObserver = null;
+      if (typeof IntersectionObserver !== 'undefined') {
+        intersectionObserver = new IntersectionObserver(
+          (entries) => {
+            isVisible = Boolean(entries[0]?.isIntersecting);
+            if (shouldRun()) startLoop();
+            else stopLoop();
+          },
+          { threshold: 0.05 }
+        );
+        intersectionObserver.observe(container);
+      }
+
+      startLoop();
 
       return () => {
         isDisposed = true;
-        cancelAnimationFrame(frameId);
+        stopLoop();
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+        intersectionObserver?.disconnect();
         resizeObserver.disconnect();
         container.removeEventListener('pointerdown', onPointerDown);
         window.removeEventListener('pointermove', onPointerMove);
         window.removeEventListener('pointerup', onPointerUp);
+        loadedTexture?.dispose();
         earthGeo.dispose();
         earthMat.dispose();
         atmoGeo.dispose();

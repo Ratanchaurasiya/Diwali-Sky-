@@ -4,6 +4,7 @@ import { Check, ArrowRight, Video, Flame, Zap, Sun, Car } from 'lucide-react';
 import TypewriterTitle from '../common/TypewriterTitle';
 import { MotionCard, MotionItem, ParallaxFrame } from '../common/MotionPrimitives';
 import { LIFESTYLE_PILLARS } from '../../data/diwaliSkyzData';
+import { getResponsiveImageProps } from '../../utils/responsiveImage';
 
 const BADGES = [
   { metric: '4 Flats', label: 'Per Floor • Corner Units' },
@@ -60,6 +61,7 @@ export default function LifestyleSection() {
                   <ParallaxFrame offset={28} className="aspect-[5/4] sm:aspect-[4/3] w-full">
                     <img
                       src={pillar.image}
+                      {...getResponsiveImageProps(pillar.image, '(max-width: 1023px) 100vw, 50vw')}
                       alt={pillar.title}
                       loading="lazy"
                       decoding="async"

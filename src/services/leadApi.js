@@ -16,6 +16,8 @@ export const LEAD_CONFIRMATION_MESSAGE = 'Thank you! Your inquiry is confirmed.'
 
 const VALIDATION_ERROR_MESSAGE = 'Please enter your name and a valid 10-digit phone number.';
 const RATE_LIMIT_ERROR_MESSAGE = 'Too many requests. Please wait a few minutes and try again.';
+const OFFLINE_ERROR_MESSAGE =
+  'You appear to be offline. Please check your internet connection and try again.';
 const UNAVAILABLE_ERROR_MESSAGE =
   'Unable to submit right now. Please try again in a moment or call us directly.';
 
@@ -105,6 +107,10 @@ export async function submitLead(fields) {
 
   if (email && !isValidLeadEmail(email)) {
     throw createFriendlyError('Please enter a valid email address.', 400);
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw createFriendlyError(OFFLINE_ERROR_MESSAGE, 0);
   }
 
   const payload = {

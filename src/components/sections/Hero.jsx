@@ -10,9 +10,16 @@ import {
 import AnimatedCounter from '../common/AnimatedCounter';
 import HeroGoldOfferSticker from './HeroGoldOfferSticker';
 import { PROJECT_INFO } from '../../data/diwaliSkyzData';
+import {
+  isConstrainedDeviceOrNetwork,
+  isTouchViewport,
+  prefersReducedMotionQuery,
+} from '../../utils/deviceCapabilities';
+import { getResponsiveImageProps } from '../../utils/responsiveImage';
 
 const HERO_VIDEO = {
-  src: '/videos/diwali-skyz-cinematic.mp4',
+  desktopSrc: '/videos/diwali-skyz-cinematic.mp4',
+  mobileSrc: '/videos/diwali-skyz-cinematic-mobile.mp4',
   poster: '/images/hero-twins-day.webp',
   alt: 'DIWALI SKYZ Twin Towers at Vaishnodevi Circle, Ahmedabad',
 };
@@ -32,9 +39,15 @@ const LUXURY_EASE = [0.22, 1, 0.36, 1];
 const Hero = ({ onOpenBrochure, onOpenOfferVideo }) => {
   const sectionRef = useRef(null);
   const videoRef = useRef(null);
-  const prefersReducedMotion =
-    typeof window !== 'undefined' &&
-    window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  const [videoReady, setVideoReady] = React.useState(false);
+
+  const prefersReducedMotion = prefersReducedMotionQuery();
+  const isTouchOrSmall = isTouchViewport();
+  const isConstrained = isConstrainedDeviceOrNetwork();
+
+  const disableParallax = Boolean(prefersReducedMotion || isTouchOrSmall || isConstrained);
+  const enableBackgroundVideo = !prefersReducedMotion && !isConstrained;
+  const heroVideoSrc = isTouchOrSmall ? HERO_VIDEO.mobileSrc : HERO_VIDEO.desktopSrc;
 
   const { scrollYProgress } = useScroll({
     target: sectionRef,
@@ -56,14 +69,45 @@ const Hero = ({ onOpenBrochure, onOpenOfferVideo }) => {
   const contentOpacity = useTransform(scrollYProgress, [0, 0.85], [1, 0.28]);
 
   useEffect(() => {
-    if (prefersReducedMotion || !videoRef.current) return;
+    if (!enableBackgroundVideo) return undefined;
     const videoEl = videoRef.current;
+    const sectionEl = sectionRef.current;
+    if (!videoEl || !sectionEl) return undefined;
+
     videoEl.muted = true;
-    const playPromise = videoEl.play();
-    if (playPromise && typeof playPromise.catch === 'function') {
-      playPromise.catch(() => {});
-    }
-  }, [prefersReducedMotion]);
+    let inView = true;
+
+    const syncPlayback = () => {
+      if (inView && !document.hidden) {
+        const playPromise = videoEl.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(() => {});
+        }
+      } else if (!videoEl.paused) {
+        videoEl.pause();
+      }
+    };
+
+    const observer =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              inView = Boolean(entries[0]?.isIntersecting);
+              syncPlayback();
+            },
+            { threshold: 0.05 }
+          )
+        : null;
+
+    observer?.observe(sectionEl);
+    document.addEventListener('visibilitychange', syncPlayback);
+    syncPlayback();
+
+    return () => {
+      observer?.disconnect();
+      document.removeEventListener('visibilitychange', syncPlayback);
+    };
+  }, [enableBackgroundVideo]);
 
   const handleVideoEnded = (e) => {
     const videoEl = e.currentTarget;
@@ -80,34 +124,40 @@ const Hero = ({ onOpenBrochure, onOpenOfferVideo }) => {
         ref={sectionRef}
         id="hero"
         aria-label="DIWALI SKYZ introduction"
-        className="relative min-h-[100svh] flex items-end text-white overflow-hidden bg-[#16182c]"
+        className="relative min-h-[min(100svh,1080px)] flex items-end text-white overflow-hidden bg-[#16182c]"
       >
-        {/* Background Continuous Looping Video (Opacity 0.58 / <= 60%) with Scroll Parallax */}
+        {/* Background LCP Image + Progressive Looping Video (Opacity 0.58) */}
         <motion.div
-          style={prefersReducedMotion ? undefined : { y: bgY, scale: bgScale }}
-          className="absolute inset-0 will-change-transform"
+          style={disableParallax ? undefined : { y: bgY, scale: bgScale }}
+          className={`absolute inset-0 ${disableParallax ? '' : 'will-change-transform'}`}
         >
-          {!prefersReducedMotion ? (
+          <img
+            src={HERO_VIDEO.poster}
+            {...getResponsiveImageProps(HERO_VIDEO.poster, '100vw')}
+            alt={HERO_VIDEO.alt}
+            width="1344"
+            height="756"
+            loading="eager"
+            decoding="async"
+            fetchPriority="high"
+            className="absolute inset-0 w-full h-full object-cover opacity-[0.58]"
+          />
+          {enableBackgroundVideo && (
             <video
               ref={videoRef}
-              src={HERO_VIDEO.src}
+              src={heroVideoSrc}
               poster={HERO_VIDEO.poster}
               autoPlay
               muted
               loop
               playsInline
-              preload="auto"
+              preload="metadata"
+              onCanPlay={() => setVideoReady(true)}
               onEnded={handleVideoEnded}
               aria-label={HERO_VIDEO.alt}
-              className="absolute inset-0 w-full h-full object-cover opacity-[0.58]"
-            />
-          ) : (
-            <img
-              src={HERO_VIDEO.poster}
-              alt={HERO_VIDEO.alt}
-              loading="eager"
-              decoding="async"
-              className="absolute inset-0 w-full h-full object-cover opacity-[0.58]"
+              className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ${
+                videoReady ? 'opacity-[0.58]' : 'opacity-0'
+              }`}
             />
           )}
         </motion.div>
@@ -123,8 +173,10 @@ const Hero = ({ onOpenBrochure, onOpenOfferVideo }) => {
 
         {/* Hero Foreground Container with Scroll Motion */}
         <motion.div
-          style={prefersReducedMotion ? undefined : { y: contentY, opacity: contentOpacity }}
-          className="relative z-[2] w-[min(1200px,calc(100%-32px))] sm:w-[min(1200px,calc(100%-48px))] mx-auto pt-[130px] sm:pt-[150px] pb-10 will-change-transform"
+          style={disableParallax ? undefined : { y: contentY, opacity: contentOpacity }}
+          className={`relative z-[2] w-[min(1200px,calc(100%-32px))] sm:w-[min(1200px,calc(100%-48px))] mx-auto pt-[130px] sm:pt-[150px] pb-10 ${
+            disableParallax ? '' : 'will-change-transform'
+          }`}
         >
           {/* Top Metadata Strip */}
           <motion.div

@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import { MotionCard } from '../common/MotionPrimitives';
 import { PROJECT_INFO } from '../../data/diwaliSkyzData';
+import { getResponsiveImageProps } from '../../utils/responsiveImage';
+import { isConstrainedDeviceOrNetwork, prefersReducedMotionQuery } from '../../utils/deviceCapabilities';
 
 const SHOWCASE_VIDEOS = [
   {
@@ -29,7 +31,7 @@ const SHOWCASE_VIDEOS = [
     src: PROJECT_INFO.media.projectVideoLocalUrl,
     poster: '/images/aerial-two-towers.webp',
     posterAlt: 'DIWALI SKYZ Official Project Video aerial twin-tower thumbnail at Vaishnodevi Circle',
-    defaultDuration: '1:00',
+    defaultDuration: '2:07',
     linkHref: PROJECT_INFO.media.projectVideoShortUrl,
     linkLabel: 'Drone Link',
     LinkIcon: Film,
@@ -48,7 +50,7 @@ const SHOWCASE_VIDEOS = [
     src: PROJECT_INFO.media.sampleHouseLocalUrl,
     poster: '/images/interior-living-dining.webp',
     posterAlt: 'DIWALI SKYZ 3 BHK Sample House living and dining tour thumbnail',
-    defaultDuration: '1:14',
+    defaultDuration: '1:15',
     linkHref: PROJECT_INFO.media.sampleHouseShortUrl,
     linkLabel: 'Sample Flat Link',
     LinkIcon: Home,
@@ -352,10 +354,33 @@ function ShowcaseVideoRow({
   const programmaticPauseRef = useRef(false);
   const [hasPlayedOnce, setHasPlayedOnce] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isBuffering, setIsBuffering] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
   const [durationLabel, setDurationLabel] = useState(config.defaultDuration);
 
   const { id, LinkIcon } = config;
+
+  const startPlayback = useCallback((el, preferUnmuted = false) => {
+    if (!el) return;
+    if (preferUnmuted) {
+      el.muted = false;
+      setIsMuted(false);
+    } else {
+      el.muted = isMuted;
+    }
+
+    const playPromise = el.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        // Fallback to muted playback if browser autoplay policy blocks unmuted play
+        el.muted = true;
+        setIsMuted(true);
+        el.play().catch(() => {
+          setIsBuffering(false);
+        });
+      });
+    }
+  }, [isMuted]);
 
   useEffect(() => {
     const node = rowRef.current;
@@ -380,29 +405,31 @@ function ShowcaseVideoRow({
     if (!el) return;
 
     if (isActive) {
-      el.muted = isMuted;
       if (el.paused) {
-        const playPromise = el.play();
-        if (playPromise && typeof playPromise.catch === 'function') {
-          playPromise.catch(() => {});
-        }
+        setHasPlayedOnce(true);
+        setIsBuffering(el.readyState < 3);
+        startPlayback(el, false);
       }
     } else if (!el.paused) {
       programmaticPauseRef.current = true;
       el.pause();
+      setIsBuffering(false);
     }
-  }, [isActive, isMuted]);
+  }, [isActive, startPlayback]);
 
   const handleTogglePlay = () => {
     const el = videoRef.current;
     if (!el) return;
 
     if (!isActive || el.paused) {
+      setHasPlayedOnce(true);
+      setIsBuffering(el.readyState < 3);
       onPlay(id);
-      el.play().catch(() => {});
+      startPlayback(el, false);
     } else {
       onPause(id);
       el.pause();
+      setIsBuffering(false);
     }
   };
 
@@ -447,6 +474,13 @@ function ShowcaseVideoRow({
             loop
             playsInline
             onLoadedMetadata={handleLoadedMetadata}
+            onWaiting={() => setIsBuffering(true)}
+            onCanPlay={() => setIsBuffering(false)}
+            onPlaying={() => {
+              setHasPlayedOnce(true);
+              setIsPlaying(true);
+              setIsBuffering(false);
+            }}
             onPlay={() => {
               setHasPlayedOnce(true);
               setIsPlaying(true);
@@ -456,6 +490,7 @@ function ShowcaseVideoRow({
             }}
             onPause={() => {
               setIsPlaying(false);
+              setIsBuffering(false);
               if (programmaticPauseRef.current) {
                 programmaticPauseRef.current = false;
                 return;
@@ -468,10 +503,29 @@ function ShowcaseVideoRow({
             className="w-full h-full object-contain bg-[#16182c]"
           />
 
+          {isBuffering && hasPlayedOnce && (
+            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-black/30">
+              <div className="w-10 h-10 rounded-full border-2 border-[#e3c383]/30 border-t-[#e3c383] animate-spin" />
+            </div>
+          )}
+
           {!hasPlayedOnce && (
-            <div className="absolute inset-0 group">
+            <div
+              onClick={handleTogglePlay}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleTogglePlay();
+                }
+              }}
+              aria-label={`Play ${config.title}`}
+              className="absolute inset-0 group cursor-pointer"
+            >
               <img
                 src={config.poster}
+                {...getResponsiveImageProps(config.poster, '(max-width: 1023px) 100vw, 60vw')}
                 alt={config.posterAlt}
                 loading="lazy"
                 decoding="async"
@@ -490,15 +544,13 @@ function ShowcaseVideoRow({
                 </span>
               </div>
 
-              <button
-                type="button"
-                onClick={() => onOpenFullscreen(id)}
-                aria-label={`Open ${config.title} in fullscreen`}
-                className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[76px] h-[76px] sm:w-[92px] sm:h-[92px] rounded-full bg-[#22233b]/55 backdrop-blur-md grid place-items-center text-white transition-transform duration-300 group-hover:scale-105 cursor-pointer border-0"
+              <span
+                aria-hidden="true"
+                className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[76px] h-[76px] sm:w-[92px] sm:h-[92px] rounded-full bg-[#22233b]/65 backdrop-blur-md grid place-items-center text-white transition-transform duration-300 group-hover:scale-105"
               >
                 <span className="absolute -inset-3 rounded-full border border-[#e3c383]/50 animate-play-ring pointer-events-none" />
                 <Play className="w-6 h-6 sm:w-7 sm:h-7 fill-white stroke-none ml-1" />
-              </button>
+              </span>
             </div>
           )}
 
@@ -633,9 +685,7 @@ export default function VideoShowcaseSection() {
   const visibilityRef = useRef({ drone: 0, sample: 0 });
   const manuallyPausedRef = useRef({ drone: false, sample: false });
 
-  const prefersReducedMotion =
-    typeof window !== 'undefined' &&
-    window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  const allowScrollAutoplay = !prefersReducedMotionQuery() && !isConstrainedDeviceOrNetwork();
 
   const handlePlay = useCallback((id) => {
     manuallyPausedRef.current[id] = false;
@@ -656,6 +706,16 @@ export default function VideoShowcaseSection() {
     setFullscreenVideoKey(null);
   }, []);
 
+  useEffect(() => {
+    const handleTabVisibility = () => {
+      if (document.hidden) {
+        setActivePlayingId(null);
+      }
+    };
+    document.addEventListener('visibilitychange', handleTabVisibility);
+    return () => document.removeEventListener('visibilitychange', handleTabVisibility);
+  }, []);
+
   const handleVisibilityChange = useCallback(
     (id, ratio) => {
       visibilityRef.current[id] = ratio;
@@ -663,10 +723,13 @@ export default function VideoShowcaseSection() {
         manuallyPausedRef.current[id] = false;
       }
 
-      if (prefersReducedMotion || fullscreenVideoKey) return;
+      if (ratio < 0.15) {
+        setActivePlayingId((current) => (current === id ? null : current));
+      }
+
+      if (!allowScrollAutoplay || fullscreenVideoKey) return;
 
       const { drone, sample } = visibilityRef.current;
-
       if (drone < 0.15 && sample < 0.15) {
         setActivePlayingId(null);
         return;
@@ -685,7 +748,6 @@ export default function VideoShowcaseSection() {
           }
           return 'sample';
         }
-
         if (drone >= 0.35 && drone >= sample && !manuallyPausedRef.current.drone) {
           return 'drone';
         }
@@ -695,7 +757,7 @@ export default function VideoShowcaseSection() {
         return current && visibilityRef.current[current] < 0.15 ? null : current;
       });
     },
-    [prefersReducedMotion, fullscreenVideoKey]
+    [allowScrollAutoplay, fullscreenVideoKey]
   );
 
   return (

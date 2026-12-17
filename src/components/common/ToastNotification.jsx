@@ -13,7 +13,7 @@ const ToastNotification = ({ message, type = 'success', onClose }) => {
     <div
       role={type === 'error' ? 'alert' : 'status'}
       aria-live={type === 'error' ? 'assertive' : 'polite'}
-      className="fixed top-20 inset-x-4 mx-auto max-w-md lg:top-auto lg:bottom-6 lg:inset-x-auto lg:left-1/2 lg:-translate-x-1/2 lg:w-auto lg:max-w-lg z-[110] animate-fadeIn pointer-events-auto"
+      className="fixed top-[calc(76px+env(safe-area-inset-top))] inset-x-3 sm:inset-x-4 mx-auto max-w-md lg:top-auto lg:bottom-6 lg:inset-x-auto lg:left-1/2 lg:-translate-x-1/2 lg:w-auto lg:max-w-lg z-[110] animate-fadeIn pointer-events-auto"
     >
       <div
         className={`flex items-start sm:items-center gap-3 px-4 py-3 sm:px-5 sm:py-3.5 rounded-2xl border shadow-2xl ${

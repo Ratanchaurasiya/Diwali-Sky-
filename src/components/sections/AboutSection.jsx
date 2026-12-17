@@ -4,6 +4,7 @@ import { CheckCircle2, ShieldCheck, MapPin, Building2, ArrowRight } from 'lucide
 import TypewriterTitle from '../common/TypewriterTitle';
 import { MotionCard, MotionItem, ParallaxFrame } from '../common/MotionPrimitives';
 import { BROCHURE_SPECIFICATIONS, PROJECT_INFO } from '../../data/diwaliSkyzData';
+import { getResponsiveImageProps } from '../../utils/responsiveImage';
 
 const AboutSection = () => {
   return (
@@ -37,6 +38,7 @@ const AboutSection = () => {
               <ParallaxFrame offset={26} className="h-[380px] sm:h-[440px] lg:h-[490px] w-full">
                 <img
                   src="/images/exterior-evening-elevation.webp"
+                  {...getResponsiveImageProps('/images/exterior-evening-elevation.webp', '(max-width: 1023px) 100vw, 42vw')}
                   alt="DIWALI SKYZ Twin Towers evening architectural elevation at Vaishnodevi Circle, Ahmedabad"
                   loading="lazy"
                   decoding="async"

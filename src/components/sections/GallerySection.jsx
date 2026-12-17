@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { X, ChevronLeft, ChevronRight, RotateCcw, ImageOff, Plus } from 'lucide-react';
 import { GALLERY_ITEMS } from '../../data/diwaliSkyzData';
+import { isTouchViewport } from '../../utils/deviceCapabilities';
+import { getResponsiveImageProps } from '../../utils/responsiveImage';
 
 const DESKTOP_MEDIA_QUERY = '(min-width: 1024px)';
 
@@ -13,6 +15,7 @@ function getResponsivePageSize() {
 
 export default function GallerySection({ headingAs = 'h2' }) {
   const HeadingTag = headingAs === 'h1' ? 'h1' : 'h2';
+  const isTouch = isTouchViewport();
   const [activeCategory, setActiveCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [pageSize, setPageSize] = useState(getResponsivePageSize);
@@ -174,10 +177,10 @@ export default function GallerySection({ headingAs = 'h2' }) {
                   initial={{ opacity: 0, y: 22, scale: 0.97 }}
                   whileInView={{ opacity: 1, y: 0, scale: 1 }}
                   viewport={{ once: true, amount: 0.08 }}
-                  whileHover={{ y: -4 }}
+                  whileHover={isTouch ? undefined : { y: -4 }}
                   transition={{
-                    duration: 0.5,
-                    delay: (idx % 4) * 0.05,
+                    duration: isTouch ? 0.35 : 0.5,
+                    delay: isTouch ? Math.min((idx % 4) * 0.03, 0.09) : (idx % 4) * 0.05,
                     ease: [0.22, 1, 0.36, 1],
                   }}
                   className={`group relative overflow-hidden rounded-[14px] cursor-zoom-in bg-[#e5eaf5] border border-[#d8deeb] p-0 text-left ${
@@ -186,8 +189,14 @@ export default function GallerySection({ headingAs = 'h2' }) {
                 >
                   <img
                     src={item.src}
+                    {...getResponsiveImageProps(
+                      item.src,
+                      idx === 0
+                        ? '(max-width: 767px) 100vw, 50vw'
+                        : '(max-width: 767px) 50vw, (max-width: 1023px) 33vw, 25vw'
+                    )}
                     alt={item.title}
-                    loading="eager"
+                    loading={idx < 2 ? 'eager' : 'lazy'}
                     decoding="async"
                     className="w-full h-full object-cover object-center group-hover:scale-[1.07] transition-transform duration-700"
                   />

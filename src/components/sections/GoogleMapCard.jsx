@@ -1,7 +1,15 @@
-import React, { useState } from 'react';
-import { MapPin, Navigation, ArrowUpRight, ShieldCheck, Map } from 'lucide-react';
-import EarthGlobe3D from '../3d/EarthGlobe3D';
+import React, { Suspense, lazy, useState } from 'react';
+import { MapPin, Navigation, ArrowUpRight, ShieldCheck, Map, Loader2 } from 'lucide-react';
 import { PROJECT_INFO } from '../../data/diwaliSkyzData';
+
+const EarthGlobe3D = lazy(() => import('../3d/EarthGlobe3D'));
+
+const GlobeFallback = () => (
+  <div className="w-full h-full min-h-[380px] sm:min-h-[440px] lg:min-h-[460px] bg-[#070E1A] flex flex-col items-center justify-center gap-2 text-[#CBD9F0]">
+    <Loader2 className="w-6 h-6 text-[#c49a52] animate-spin" />
+    <span className="text-[11px] uppercase tracking-widest">Loading 3D Earth...</span>
+  </div>
+);
 
 const GoogleMapCard = () => {
   const [mapView, setMapView] = useState('google'); // 'google' (Primary) | 'globe' (Secondary)
@@ -55,23 +63,25 @@ const GoogleMapCard = () => {
         </div>
       </div>
 
-      {/* Prominent Viewing Area — Interactive Map (Default) or 3D Globe View */}
+      {/* Prominent Viewing Area — Interactive Map (Default) or Lazy-Loaded 3D Globe View */}
       <div className="relative overflow-hidden rounded-xl flex-1 min-h-[380px] sm:min-h-[440px] lg:min-h-[460px] border border-[#d8deeb] bg-white">
         {mapView === 'google' ? (
           <iframe
             title="DIWALI SKYZ Vaishnodevi Circle Google Map"
             src={PROJECT_INFO.media.googleMapsEmbedUrl}
             className="w-full h-full min-h-[380px] sm:min-h-[440px] lg:min-h-[460px] border-0 bg-white touch-pan-x touch-pan-y"
-            loading="eager"
+            loading="lazy"
             allowFullScreen
             referrerPolicy="no-referrer-when-downgrade"
           />
         ) : (
-          <EarthGlobe3D />
+          <Suspense fallback={<GlobeFallback />}>
+            <EarthGlobe3D />
+          </Suspense>
         )}
       </div>
 
-      {/* Directions Bar (Unobstructed — sits cleanly below the map so Google Maps zoom controls stay free) */}
+      {/* Directions Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 bg-[#f3f5fa] border border-[#d8deeb] rounded-xl text-xs">
         <div className="flex items-center gap-2 text-[#393d58]">
           <Navigation className="w-3.5 h-3.5 text-[#c49a52] shrink-0" />

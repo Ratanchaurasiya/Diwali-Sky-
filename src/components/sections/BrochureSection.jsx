@@ -3,6 +3,7 @@ import { Download, Eye, CheckCircle2 } from 'lucide-react';
 import TypewriterTitle from '../common/TypewriterTitle';
 import { MotionCard, MotionItem } from '../common/MotionPrimitives';
 import { PROJECT_INFO } from '../../data/diwaliSkyzData';
+import { getResponsiveImageProps } from '../../utils/responsiveImage';
 
 export default function BrochureSection({ onOpenBrochure }) {
   return (
@@ -90,6 +91,7 @@ export default function BrochureSection({ onOpenBrochure }) {
               >
                 <img
                   src="/images/brochure-preview-p1.webp"
+                  {...getResponsiveImageProps('/images/brochure-preview-p1.webp', '(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 25vw')}
                   alt="DIWALI SKYZ Official Brochure Page 1 Preview — Specifications and Location Map at Vaishnodevi Circle"
                   loading="lazy"
                   decoding="async"
@@ -110,6 +112,7 @@ export default function BrochureSection({ onOpenBrochure }) {
               >
                 <img
                   src="/images/brochure-preview-p2.webp"
+                  {...getResponsiveImageProps('/images/brochure-preview-p2.webp', '(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 25vw')}
                   alt="DIWALI SKYZ Official Brochure Page 2 Preview — 3 BHK Unit and Floor Plans"
                   loading="lazy"
                   decoding="async"

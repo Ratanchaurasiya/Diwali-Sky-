@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { isConstrainedDeviceOrNetwork, isTouchViewport, prefersReducedMotionQuery } from '../../utils/deviceCapabilities';
 
 /**
  * Helper to recursively extract character objects with their inherited styling.
@@ -37,6 +38,8 @@ export default function TypewriterTitle({
   showCursor = true,
   once = true,
 }) {
+  const skipTypewriter =
+    prefersReducedMotionQuery() || isTouchViewport() || isConstrainedDeviceOrNetwork();
   const containerRef = useRef(null);
   const [hasStarted, setHasStarted] = useState(false);
   const [displayedCount, setDisplayedCount] = useState(0);
@@ -44,7 +47,10 @@ export default function TypewriterTitle({
   const [cursorVisible, setCursorVisible] = useState(false);
 
   // Extract character stream and plain text representation for accessibility
-  const chars = React.useMemo(() => extractCharacters(children), [children]);
+  const chars = React.useMemo(
+    () => (skipTypewriter ? [] : extractCharacters(children)),
+    [children, skipTypewriter]
+  );
   const fullText = React.useMemo(() => chars.map((c) => c.char).join(''), [chars]);
 
   // Dynamic typing speed: Snappy cadence adapted to title length (15ms - 35ms per character)
@@ -58,13 +64,7 @@ export default function TypewriterTitle({
 
   // Viewport Intersection Trigger
   useEffect(() => {
-    if (!containerRef.current) return;
-
-    // Check for reduced motion preference
-    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setDisplayedCount(chars.length);
-      return;
-    }
+    if (skipTypewriter || !containerRef.current) return undefined;
 
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -81,11 +81,11 @@ export default function TypewriterTitle({
 
     observer.observe(containerRef.current);
     return () => observer.disconnect();
-  }, [hasStarted, once, chars.length]);
+  }, [hasStarted, once, skipTypewriter]);
 
   // Typing sequence
   useEffect(() => {
-    if (!hasStarted) return;
+    if (skipTypewriter || !hasStarted) return undefined;
 
     let timeoutId;
     let intervalId;
@@ -119,9 +119,18 @@ export default function TypewriterTitle({
       clearInterval(intervalId);
       clearTimeout(cursorTimeoutId);
     };
-  }, [hasStarted, chars.length, delay, typingSpeed]);
+  }, [hasStarted, chars.length, delay, typingSpeed, skipTypewriter]);
 
   const displayClass = className.includes('block') ? '' : 'inline-block';
+
+  // Render clean single heading directly on mobile/touch/low-end devices (zero DOM span bloat, faster LCP/INP)
+  if (skipTypewriter) {
+    return (
+      <Component className={`relative ${displayClass} ${className}`.trim()}>
+        {children}
+      </Component>
+    );
+  }
 
   return (
     <Component

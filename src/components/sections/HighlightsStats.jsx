@@ -4,6 +4,7 @@ import AnimatedCounter from '../common/AnimatedCounter';
 import TypewriterTitle from '../common/TypewriterTitle';
 import { MotionCard, ParallaxFrame } from '../common/MotionPrimitives';
 import { PROJECT_HIGHLIGHTS } from '../../data/diwaliSkyzData';
+import { getResponsiveImageProps } from '../../utils/responsiveImage';
 
 const findHighlight = (id, fallback) =>
   PROJECT_HIGHLIGHTS.find((item) => item.id === id) || fallback;
@@ -48,6 +49,7 @@ const HighlightsStats = () => {
             <ParallaxFrame offset={24} className="absolute inset-0">
               <img
                 src="/images/aerial-two-towers.webp"
+                {...getResponsiveImageProps('/images/aerial-two-towers.webp', '(max-width: 767px) 100vw, 50vw')}
                 alt="Aerial view of DIWALI SKYZ two residential towers and 80 Ft. open central courtyard at Vaishnodevi Circle"
                 loading="lazy"
                 decoding="async"

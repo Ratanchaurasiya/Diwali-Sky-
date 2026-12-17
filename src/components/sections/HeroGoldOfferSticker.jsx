@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Sparkles } from 'lucide-react';
+import { isConstrainedDeviceOrNetwork, isTouchViewport } from '../../utils/deviceCapabilities';
 
 const LUXURY_EASE = [0.22, 1, 0.36, 1];
 const ENTRANCE_DELAY_MS = 1250;
@@ -24,16 +25,29 @@ const SPARKLE_OFFSETS = [
  */
 export default function HeroGoldOfferSticker({ onOpenOfferVideo }) {
   const prefersReducedMotion = useReducedMotion();
-  const [showSticker, setShowSticker] = useState(false);
+  const isLiteMobile = Boolean(prefersReducedMotion || isTouchViewport() || isConstrainedDeviceOrNetwork());
+  const containerRef = useRef(null);
+  const [showSticker, setShowSticker] = useState(isLiteMobile);
   const [cycleId, setCycleId] = useState(0);
 
   useEffect(() => {
+    // On mobile / constrained devices, keep sticker cleanly visible without continuous mount/unmount cycles
+    if (isLiteMobile) {
+      setShowSticker(true);
+      return undefined;
+    }
+
     let active = true;
+    let inView = true;
     let timerId;
 
     const scheduleCycle = (delayMs) => {
       timerId = window.setTimeout(() => {
         if (!active) return;
+        if (!inView || document.hidden) {
+          scheduleCycle(LOOP_PAUSE_MS);
+          return;
+        }
         setCycleId((c) => c + 1);
         setShowSticker(true);
 
@@ -45,18 +59,36 @@ export default function HeroGoldOfferSticker({ onOpenOfferVideo }) {
       }, delayMs);
     };
 
+    const observer =
+      containerRef.current && typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              inView = Boolean(entries[0]?.isIntersecting);
+            },
+            { threshold: 0.05 }
+          )
+        : null;
+
+    if (observer && containerRef.current) {
+      observer.observe(containerRef.current);
+    }
+
     scheduleCycle(ENTRANCE_DELAY_MS);
 
     return () => {
       active = false;
+      observer?.disconnect();
       window.clearTimeout(timerId);
     };
-  }, []);
+  }, [isLiteMobile]);
+
+  const simplifyMotion = Boolean(prefersReducedMotion || isLiteMobile);
 
   return (
     <div
+      ref={containerRef}
       className="relative select-none pointer-events-auto flex items-end justify-end overflow-visible"
-      style={{ perspective: '1000px' }}
+      style={simplifyMotion ? undefined : { perspective: '1000px' }}
     >
       {/* Wrapper sized for Urvashi with exact aspect ratio (731:1024) */}
       <div className="relative w-[205px] sm:w-[267px] lg:w-[235px] xl:w-[272px] 2xl:w-[300px] aspect-[731/1024] overflow-visible">
@@ -103,19 +135,16 @@ export default function HeroGoldOfferSticker({ onOpenOfferVideo }) {
               className="absolute inset-0 z-20 pointer-events-none overflow-visible"
               style={{ transformStyle: 'preserve-3d' }}
             >
-              {/* Fingertip Starburst & Particle Trail Anchored at Exact Index Finger Tip (21.8%, 17.5%) */}
+              {/* Fingertip Starburst & Particle Trail (Desktop only for mobile GPU efficiency) */}
+              {!simplifyMotion && (
               <div
                 aria-hidden="true"
                 className="absolute z-20 pointer-events-none"
                 style={{ left: '21.8%', top: '17.5%' }}
               >
                 <motion.div
-                  initial={prefersReducedMotion ? { opacity: 0.9, scale: 1 } : { opacity: 0, scale: 0 }}
-                  animate={
-                    prefersReducedMotion
-                      ? { opacity: 0.9, scale: 1 }
-                      : { opacity: [0, 1, 0.88, 1], scale: [0, 1.55, 0.95, 1.15] }
-                  }
+                  initial={{ opacity: 0, scale: 0 }}
+                  animate={{ opacity: [0, 1, 0.88, 1], scale: [0, 1.55, 0.95, 1.15] }}
                   transition={{
                     duration: 0.85,
                     times: [0, 0.4, 0.7, 1],
@@ -125,11 +154,7 @@ export default function HeroGoldOfferSticker({ onOpenOfferVideo }) {
                 >
                   <span className="block w-8 h-8 rounded-full bg-[#fbe79e]/45 blur-md" />
                   <motion.span
-                    animate={
-                      prefersReducedMotion
-                        ? undefined
-                        : { rotate: [0, 180, 360], scale: [0.9, 1.2, 0.9] }
-                    }
+                    animate={{ rotate: [0, 180, 360], scale: [0.9, 1.2, 0.9] }}
                     transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
                     className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-5 h-5"
                   >
@@ -145,17 +170,13 @@ export default function HeroGoldOfferSticker({ onOpenOfferVideo }) {
                 {SPARKLE_OFFSETS.map((sp, idx) => (
                   <motion.span
                     key={idx}
-                    initial={prefersReducedMotion ? { opacity: 0.7 } : { opacity: 0, scale: 0, x: 0, y: 0 }}
-                    animate={
-                      prefersReducedMotion
-                        ? { opacity: 0.75, x: sp.x, y: sp.y }
-                        : {
-                            opacity: [0, 1, 0.85, 0],
-                            scale: [0, 1.15, 0.85, 0.2],
-                            x: [0, sp.x * 0.55, sp.x, sp.x * 1.15],
-                            y: [0, sp.y * 0.55, sp.y, sp.y * 1.2],
-                          }
-                    }
+                    initial={{ opacity: 0, scale: 0, x: 0, y: 0 }}
+                    animate={{
+                      opacity: [0, 1, 0.85, 0],
+                      scale: [0, 1.15, 0.85, 0.2],
+                      x: [0, sp.x * 0.55, sp.x, sp.x * 1.15],
+                      y: [0, sp.y * 0.55, sp.y, sp.y * 1.2],
+                    }}
                     transition={{
                       duration: 2.0,
                       delay: sp.delay,
@@ -175,12 +196,13 @@ export default function HeroGoldOfferSticker({ onOpenOfferVideo }) {
                   </motion.span>
                 ))}
               </div>
+              )}
 
-              {/* Pop-Out Notification 3D Gold Sticker (7% Smaller, Bounce Entrance) */}
+              {/* Pop-Out Notification 3D Gold Sticker */}
               <motion.div
                 initial={
-                  prefersReducedMotion
-                    ? { opacity: 1, scale: 1 }
+                  simplifyMotion
+                    ? { opacity: 0, scale: 0.92 }
                     : {
                         opacity: 0,
                         scale: 0.1,
@@ -191,30 +213,38 @@ export default function HeroGoldOfferSticker({ onOpenOfferVideo }) {
                         rotateZ: -10,
                       }
                 }
-                animate={{
-                  opacity: 1,
-                  scale: prefersReducedMotion ? 1 : [0.1, 1.14, 0.94, 1.03, 1],
-                  x: 0,
-                  y: 0,
-                  rotateY: -4,
-                  rotateX: 3,
-                  rotateZ: -2,
-                }}
+                animate={
+                  simplifyMotion
+                    ? { opacity: 1, scale: 1 }
+                    : {
+                        opacity: 1,
+                        scale: [0.1, 1.14, 0.94, 1.03, 1],
+                        x: 0,
+                        y: 0,
+                        rotateY: -4,
+                        rotateX: 3,
+                        rotateZ: -2,
+                      }
+                }
                 transition={{
-                  duration: 0.85,
-                  times: [0, 0.48, 0.7, 0.86, 1],
+                  duration: simplifyMotion ? 0.45 : 0.85,
+                  times: simplifyMotion ? undefined : [0, 0.48, 0.7, 0.86, 1],
                   ease: LUXURY_EASE,
                 }}
-                style={{
-                  transformStyle: 'preserve-3d',
-                  transformOrigin: '85% 78%',
-                }}
-                className="pointer-events-auto absolute z-30 -left-[62px] sm:-left-[81px] lg:-left-[73px] xl:-left-[82px] 2xl:-left-[88px] top-[15%] lg:top-[16.5%] w-[98px] sm:w-[119px] lg:w-[106px] xl:w-[120px] 2xl:w-[130px]"
+                style={
+                  simplifyMotion
+                    ? undefined
+                    : {
+                        transformStyle: 'preserve-3d',
+                        transformOrigin: '85% 78%',
+                      }
+                }
+                className="pointer-events-auto absolute z-30 -left-[52px] min-[375px]:-left-[62px] sm:-left-[81px] lg:-left-[73px] xl:-left-[82px] 2xl:-left-[88px] top-[15%] lg:top-[16.5%] w-[94px] min-[375px]:w-[98px] sm:w-[119px] lg:w-[106px] xl:w-[120px] 2xl:w-[130px]"
               >
                 {/* Subtle Golden Aura Behind Floating 3D Sticker */}
                 <motion.div
                   animate={
-                    prefersReducedMotion
+                    simplifyMotion
                       ? undefined
                       : { opacity: [0.55, 0.9, 0.55], scale: [0.96, 1.06, 0.96] }
                   }
@@ -233,7 +263,7 @@ export default function HeroGoldOfferSticker({ onOpenOfferVideo }) {
                   onClick={() => onOpenOfferVideo?.()}
                   aria-label="50 Gram 24K Fine Gold Offer — click to watch promotional video"
                   animate={
-                    prefersReducedMotion
+                    simplifyMotion
                       ? undefined
                       : {
                           y: [-5, 5, -5],
@@ -246,13 +276,13 @@ export default function HeroGoldOfferSticker({ onOpenOfferVideo }) {
                     repeat: Infinity,
                     ease: 'easeInOut',
                   }}
-                  whileHover={prefersReducedMotion ? undefined : { scale: 1.06, y: -7 }}
-                  whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
-                  style={{ transformStyle: 'preserve-3d' }}
+                  whileHover={simplifyMotion ? undefined : { scale: 1.06, y: -7 }}
+                  whileTap={{ scale: 0.97 }}
+                  style={simplifyMotion ? undefined : { transformStyle: 'preserve-3d' }}
                   className="group relative w-full text-left cursor-pointer rounded-[14px] p-[2px] bg-gradient-to-br from-[#fff5c8] via-[#d4af37] to-[#8a5d0b] shadow-[0_18px_30px_rgba(0,0,0,0.78),0_0_22px_rgba(212,175,55,0.45),inset_0_1px_1px_rgba(255,255,255,0.85)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#fbe79e]"
                 >
                   <div className="relative rounded-[12px] bg-gradient-to-b from-[#2b0812] via-[#120408] to-[#080204] p-1.5 sm:p-2 overflow-hidden border border-[#fbe79e]/40">
-                    {!prefersReducedMotion && (
+                    {!simplifyMotion && (
                       <motion.span
                         aria-hidden="true"
                         animate={{ x: ['-150%', '220%'] }}
@@ -295,13 +325,10 @@ export default function HeroGoldOfferSticker({ onOpenOfferVideo }) {
                         decoding="async"
                         className="w-[36px] sm:w-[42px] xl:w-[47px] 2xl:w-[50px] h-auto object-contain drop-shadow-[0_8px_14px_rgba(0,0,0,0.85)] transition-transform duration-500 group-hover:scale-105"
                       />
+                      {!simplifyMotion && (
                       <motion.span
                         aria-hidden="true"
-                        animate={
-                          prefersReducedMotion
-                            ? undefined
-                            : { opacity: [0.3, 1, 0.3], scale: [0.7, 1.15, 0.7] }
-                        }
+                        animate={{ opacity: [0.3, 1, 0.3], scale: [0.7, 1.15, 0.7] }}
                         transition={{ duration: 2.1, repeat: Infinity, ease: 'easeInOut' }}
                         className="absolute top-0.5 right-[24%] w-2.5 h-2.5 pointer-events-none"
                       >
@@ -312,6 +339,7 @@ export default function HeroGoldOfferSticker({ onOpenOfferVideo }) {
                           <path d="M12 0L14.5 9.5L24 12L14.5 14.5L12 24L9.5 14.5L0 12L9.5 9.5Z" />
                         </svg>
                       </motion.span>
+                      )}
                     </div>
 
                     {/* Bold Metallic Gold Offer Typography */}

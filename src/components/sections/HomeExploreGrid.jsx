@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import TypewriterTitle from '../common/TypewriterTitle';
 import { MotionCard } from '../common/MotionPrimitives';
+import { getResponsiveImageProps } from '../../utils/responsiveImage';
 
 const PAGE_CARDS = [
   {
@@ -107,6 +108,7 @@ export default function HomeExploreGrid() {
                   <div className="relative h-52 overflow-hidden bg-[#181a2f]">
                     <img
                       src={card.image}
+                      {...getResponsiveImageProps(card.image, '(max-width: 767px) 100vw, (max-width: 1023px) 50vw, 33vw')}
                       alt={`${card.title} — DIWALI SKYZ Vaishnodevi Circle`}
                       loading="lazy"
                       decoding="async"

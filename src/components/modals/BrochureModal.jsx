@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import brochurePdfUrl from '../../assets/documents/diwali-skyz-brochure.pdf?url';
 import { PROJECT_INFO } from '../../data/diwaliSkyzData';
+import { getResponsiveImageProps } from '../../utils/responsiveImage';
 import {
   LEAD_CONFIRMATION_MESSAGE,
   extractPhoneDigits,
@@ -265,7 +266,7 @@ export default function BrochureModal({
                     value={formData.fullName}
                     onChange={(e) => handleFieldChange('fullName', e.target.value)}
                     aria-invalid={Boolean(fieldErrors.fullName)}
-                    className={`w-full px-3.5 py-2.5 rounded-xl bg-white border text-sm text-[#181a2f] placeholder:text-[#8e95ad] focus:outline-none transition-colors ${
+                    className={`w-full px-3.5 py-2.5 min-h-[46px] rounded-xl bg-white border text-base sm:text-sm text-[#181a2f] placeholder:text-[#8e95ad] focus:outline-none transition-colors ${
                       fieldErrors.fullName
                         ? 'border-red-400 focus:border-red-500'
                         : 'border-[#d8deeb] focus:border-[#c49a52]'
@@ -294,7 +295,7 @@ export default function BrochureModal({
                     value={formData.mobile}
                     onChange={(e) => handleFieldChange('mobile', e.target.value)}
                     aria-invalid={Boolean(fieldErrors.mobile)}
-                    className={`w-full px-3.5 py-2.5 rounded-xl bg-white border text-sm text-[#181a2f] placeholder:text-[#8e95ad] focus:outline-none transition-colors ${
+                    className={`w-full px-3.5 py-2.5 min-h-[46px] rounded-xl bg-white border text-base sm:text-sm text-[#181a2f] placeholder:text-[#8e95ad] focus:outline-none transition-colors ${
                       fieldErrors.mobile
                         ? 'border-red-400 focus:border-red-500'
                         : 'border-[#d8deeb] focus:border-[#c49a52]'
@@ -351,7 +352,7 @@ export default function BrochureModal({
                             value={formData.email}
                             onChange={(e) => handleFieldChange('email', e.target.value)}
                             aria-invalid={Boolean(fieldErrors.email)}
-                            className={`w-full px-3.5 py-2.5 rounded-xl bg-white border text-sm text-[#181a2f] placeholder:text-[#8e95ad] focus:outline-none transition-colors ${
+                            className={`w-full px-3.5 py-2.5 min-h-[46px] rounded-xl bg-white border text-base sm:text-sm text-[#181a2f] placeholder:text-[#8e95ad] focus:outline-none transition-colors ${
                               fieldErrors.email
                                 ? 'border-red-400 focus:border-red-500'
                                 : 'border-[#d8deeb] focus:border-[#c49a52]'
@@ -373,7 +374,7 @@ export default function BrochureModal({
                             id="brochure-interestedIn"
                             value={formData.interestedIn}
                             onChange={(e) => handleFieldChange('interestedIn', e.target.value)}
-                            className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#d8deeb] focus:border-[#c49a52] text-sm text-[#181a2f] focus:outline-none transition-colors cursor-pointer"
+                            className="w-full px-3.5 py-2.5 min-h-[46px] rounded-xl bg-white border border-[#d8deeb] focus:border-[#c49a52] text-base sm:text-sm text-[#181a2f] focus:outline-none transition-colors cursor-pointer"
                           >
                             <option value="">Select your requirement</option>
                             {PROJECT_INFO.media.brochureInterests.map((item) => (
@@ -396,7 +397,7 @@ export default function BrochureModal({
                           id="brochure-budget"
                           value={formData.budget}
                           onChange={(e) => handleFieldChange('budget', e.target.value)}
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#d8deeb] focus:border-[#c49a52] text-sm text-[#181a2f] focus:outline-none transition-colors cursor-pointer"
+                          className="w-full px-3.5 py-2.5 min-h-[46px] rounded-xl bg-white border border-[#d8deeb] focus:border-[#c49a52] text-base sm:text-sm text-[#181a2f] focus:outline-none transition-colors cursor-pointer"
                         >
                           <option value="">Select your budget</option>
                           <option value="1.10 Cr">₹1.10 Cr</option>
@@ -420,7 +421,7 @@ export default function BrochureModal({
                           placeholder="Preferred floor, possession timeline, or any specific question..."
                           value={formData.message}
                           onChange={(e) => handleFieldChange('message', e.target.value)}
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#d8deeb] focus:border-[#c49a52] text-sm text-[#181a2f] placeholder:text-[#8e95ad] focus:outline-none transition-colors resize-none"
+                          className="w-full px-3.5 py-2.5 min-h-[46px] rounded-xl bg-white border border-[#d8deeb] focus:border-[#c49a52] text-base sm:text-sm text-[#181a2f] placeholder:text-[#8e95ad] focus:outline-none transition-colors resize-none"
                         />
                       </div>
                     </div>
@@ -516,7 +517,10 @@ export default function BrochureModal({
               <div className="w-28 sm:w-32 shrink-0 rounded-xl overflow-hidden border border-[#d8deeb] shadow-sm">
                 <img
                   src="/images/brochure-preview-p1.webp"
+                  {...getResponsiveImageProps('/images/brochure-preview-p1.webp', '128px')}
                   alt="DIWALI SKYZ Official Brochure cover preview"
+                  loading="lazy"
+                  decoding="async"
                   className="w-full aspect-[4/3] object-cover"
                 />
               </div>

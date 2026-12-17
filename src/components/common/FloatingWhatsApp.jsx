@@ -7,7 +7,7 @@ const FloatingWhatsApp = () => {
       href={PROJECT_INFO.contact.whatsappHref}
       target="_blank"
       rel="noopener noreferrer"
-      className="fixed right-3.5 bottom-[86px] lg:right-[22px] lg:bottom-[22px] z-[90] inline-flex items-center gap-2.5 bg-[#25d366] text-white rounded-full p-[13px] lg:py-3 lg:px-[18px] lg:pl-[14px] text-[13px] font-bold shadow-[0_12px_30px_-8px_rgba(37,211,102,0.55)] hover:-translate-y-1 transition-transform cursor-pointer"
+      className="fixed right-3 bottom-[calc(82px+env(safe-area-inset-bottom))] lg:right-[22px] lg:bottom-[22px] z-[90] inline-flex items-center gap-2.5 bg-[#25d366] text-white rounded-full p-[12px] min-w-[48px] min-h-[48px] justify-center lg:py-3 lg:px-[18px] lg:pl-[14px] text-[13px] font-bold shadow-[0_12px_30px_-8px_rgba(37,211,102,0.55)] hover:-translate-y-1 active:scale-95 transition-transform cursor-pointer"
       aria-label="Chat on WhatsApp"
     >
       <svg className="w-6 h-6 fill-white shrink-0" viewBox="0 0 24 24" aria-hidden="true">

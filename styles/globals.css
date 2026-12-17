@@ -1,0 +1,254 @@
+@import "tailwindcss";
+
+/* Dedicated Professional Numeral Font (Plus Jakarta Sans variable woff2, digits 0-9 only) */
+@font-face {
+  font-family: 'DiwaliNumerals';
+  src: url('/fonts/PlusJakartaSans-Latin.woff2') format('woff2');
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0030-0039;
+}
+
+@font-face {
+  font-family: 'DiwaliNumerals';
+  src: url('/fonts/PlusJakartaSans-Latin.woff2') format('woff2');
+  font-weight: 200 800;
+  font-style: italic;
+  font-display: swap;
+  unicode-range: U+0030-0039;
+}
+
+@theme {
+  --font-sans: 'DiwaliNumerals', var(--font-manrope), 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  --font-serif: 'DiwaliNumerals', var(--font-cormorant), 'Cormorant Garamond', Georgia, serif;
+  --font-mono: 'DiwaliNumerals', var(--font-manrope), 'Manrope', system-ui, sans-serif;
+  --font-cinzel: 'DiwaliNumerals', var(--font-manrope), 'Manrope', system-ui, sans-serif;
+  --font-editorial: 'DiwaliNumerals', var(--font-cormorant), 'Cormorant Garamond', Georgia, serif;
+}
+
+/* DIWALI SKYZ - Brochure Midnight Navy, Porcelain Blue & Luxury Gold Design System */
+html, body {
+  background-color: #f3f5fa !important;
+  color: #181a2f !important;
+  min-height: 100vh;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
+  -webkit-text-size-adjust: 100%;
+  font-family: 'DiwaliNumerals', var(--font-manrope), 'Manrope', system-ui, Arial, sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+html {
+  scrollbar-width: thin;
+  scrollbar-color: #c5cde0 #edf1f8;
+}
+
+a, button, input, select, textarea {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid #c49a52;
+  outline-offset: 2px;
+}
+
+@layer base {
+  :root {
+    --color-canvas-main: #f3f5fa;
+    --color-canvas-white: #ffffff;
+    --color-canvas-alt: #eef2f9;
+    --color-card-white: #ffffff;
+    --color-border-light: #d8deeb;
+    --color-border-subtle: #dde2ee;
+
+    --color-text-primary: #181a2f;
+    --color-text-secondary: #393d58;
+    --color-text-muted: #646b86;
+    --color-text-light: #a7aec4;
+
+    --color-navy-primary: #22233b;
+    --color-navy-deep: #16182c;
+    --color-gold-muted: #c49a52;
+    --color-gold-light: #e3c383;
+    --color-gold-dark: #9e7839;
+  }
+
+  body {
+    font-family: 'DiwaliNumerals', var(--font-manrope), 'Manrope', system-ui, Arial, sans-serif;
+    font-variant-numeric: lining-nums tabular-nums;
+    background-color: #f3f5fa !important;
+    color: #181a2f !important;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body * {
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: 'DiwaliNumerals', var(--font-cormorant), 'Cormorant Garamond', Georgia, serif;
+    letter-spacing: -0.01em;
+    color: #181a2f;
+  }
+}
+
+/* Reference Typography Helpers */
+.font-serif, .font-serif-brand, .font-editorial {
+  font-family: 'DiwaliNumerals', var(--font-cormorant), 'Cormorant Garamond', Georgia, serif !important;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.font-sans, .font-cinzel, .font-mono {
+  font-family: 'DiwaliNumerals', var(--font-manrope), 'Manrope', system-ui, Arial, sans-serif !important;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+@keyframes pulseRing {
+  0% {
+    transform: scale(0.85);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.32);
+    opacity: 0;
+  }
+}
+
+.animate-play-ring {
+  animation: pulseRing 2.4s infinite;
+}
+
+/* Luxury Editorial Styling Utilities */
+.editorial-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.editorial-eyebrow::before {
+  content: '';
+  width: 1.5rem;
+  height: 1px;
+  background-color: currentColor;
+  flex-shrink: 0;
+}
+
+@keyframes marqueeScroll {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  display: inline-flex;
+  white-space: nowrap;
+  will-change: transform;
+  animation: marqueeScroll 32s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+/* Refined Luxury Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #edf1f8;
+}
+::-webkit-scrollbar-thumb {
+  background: #c5cde0;
+  border-radius: 2px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #22233b;
+}
+
+/* Luxury Architectural Animations */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cursorBlink {
+  0%, 49% {
+    opacity: 1;
+  }
+  50%, 100% {
+    opacity: 0;
+  }
+}
+
+.animate-cursor-blink {
+  animation: cursorBlink 0.9s steps(1, end) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Modal Stacking Architecture & Isolated Viewport Overlay */
+#modal-root {
+  position: relative;
+  z-index: 99999;
+}
+
+.modal-backdrop-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  z-index: 99999;
+  background-color: rgba(0, 0, 0, 0.82);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem 1rem;
+  box-sizing: border-box;
+  animation: modalOverlayFade 0.22s ease-out forwards;
+}
+
+@media (min-width: 640px) {
+  .modal-backdrop-overlay {
+    padding: 2.5rem 1.5rem;
+  }
+}
+
+@keyframes modalOverlayFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

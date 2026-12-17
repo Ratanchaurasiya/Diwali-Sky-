@@ -10,7 +10,7 @@
 
 ---
 
-## Multi-Page Architecture (100% Static React + Vite)
+## Multi-Page Next.js App Router Architecture
 
 - `/` — Overview & Landing Page
 - `/about` — About DIWALI SKYZ & Verified Specifications
@@ -20,7 +20,8 @@
 - `/location` — Vaishnodevi Circle Connectivity & Interactive Map
 - `/gallery` — Architectural & Interior Photo Gallery
 - `/contact` — Site Visit Booking Form & FAQs
-- `*` — Custom 404 Not Found Page
+- `/overview`, `/home` — Permanent redirects to `/`
+- Custom 404 Not Found Page (`app/not-found.jsx`)
 
 ---
 
@@ -33,12 +34,12 @@ npm install
 # Start local development server
 npm run dev
 
-# Run linter
+# Run ESLint checks
 npm run lint
 
-# Build production static bundle (dist/)
+# Build production Next.js bundle (.next/)
 npm run build
 
-# Preview production build locally
-npm run preview
+# Start production Next.js server
+npm run start
 ```

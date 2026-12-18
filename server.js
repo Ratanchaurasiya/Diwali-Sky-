@@ -1,0 +1,874 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import zlib from 'node:zlib';
+import { getAppConfig, loadEnvFile } from './backend/config.js';
+import { createErpConnector, timingSafeEqualStr } from './backend/erp-connector.js';
+import { DatabaseUnavailableError, createMySQLStorage } from './backend/storage-mysql.js';
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const MAX_BODY_BYTES = 1024 * 1024; // 1 MB
+const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const RATE_LIMIT_MAX_LEADS = 20;
+const AUTH_LOCKOUT_MAX_FAILS = 30;
+const IDEMPOTENCY_TTL_MS = 15 * 60 * 1000;
+const LOOPBACK_IPS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
+const BLOCKED_PREFIXES = [
+  '/backend/',
+  '/deploy/',
+  '/data/',
+  '/app/',
+  '/components/',
+  '/config/',
+  '/hooks/',
+  '/layouts/',
+  '/lib/',
+  '/services/',
+  '/styles/',
+  '/utils/',
+  '/node_modules/',
+];
+
+const BLOCKED_EXACT = new Set([
+  '/server.js',
+  '/package.json',
+  '/package-lock.json',
+  '/next.config.mjs',
+  '/eslint.config.mjs',
+  '/postcss.config.mjs',
+  '/jsconfig.json',
+  '/vercel.json',
+  '/agents.md',
+  '/readme.md',
+]);
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.webp': 'image/webp',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.pdf': 'application/pdf',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+};
+
+const COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.txt', '.xml', '.svg']);
+const VIDEO_EXTS = new Set(['.mp4', '.webm']);
+
+const BASE_SECURITY_HEADERS = {
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'SAMEORIGIN',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+};
+
+const HTML_CSP =
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob:; frame-src 'self' https://www.google.com https://maps.google.com https://drive.google.com https://*.google.com; connect-src 'self' https://projects.advaityaprojects.com; object-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+
+function getClientIp(req) {
+  const fwd = String(req.headers['x-forwarded-for'] || '')
+    .split(',')[0]
+    .trim();
+  return fwd || req.socket?.remoteAddress || '0.0.0.0';
+}
+
+function sendJson(res, statusCode, data, extraHeaders = {}) {
+  const body = Buffer.from(JSON.stringify(data), 'utf8');
+  res.writeHead(statusCode, {
+    ...BASE_SECURITY_HEADERS,
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Content-Length': body.length,
+    ...extraHeaders,
+  });
+  res.end(body);
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    let settled = false;
+
+    req.on('data', (chunk) => {
+      if (settled) return;
+      total += chunk.length;
+      if (total > MAX_BODY_BYTES) {
+        settled = true;
+        const err = new Error('Payload too large.');
+        err.statusCode = 413;
+        reject(err);
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+
+    req.on('end', () => {
+      if (settled) return;
+      settled = true;
+      const raw = Buffer.concat(chunks).toString('utf8').trim();
+      if (!raw) {
+        resolve({});
+        return;
+      }
+      try {
+        resolve(JSON.parse(raw));
+      } catch {
+        const err = new Error('Invalid JSON payload.');
+        err.statusCode = 400;
+        reject(err);
+      }
+    });
+
+    req.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
+  });
+}
+
+function resolveStaticRoot(rootDir, configuredDir) {
+  const candidates = [configuredDir, 'out', 'dist', 'public']
+    .filter(Boolean)
+    .map((dir) => path.resolve(rootDir, dir));
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) {
+      return candidate;
+    }
+  }
+  return path.resolve(rootDir, configuredDir || 'out');
+}
+
+function isBlockedStaticPath(pathname) {
+  const lower = pathname.toLowerCase();
+  const segments = lower.split('/').filter(Boolean);
+  if (segments.some((seg) => seg.startsWith('.'))) return true;
+  if (BLOCKED_EXACT.has(lower)) return true;
+  if (BLOCKED_PREFIXES.some((prefix) => lower === prefix.slice(0, -1) || lower.startsWith(prefix))) {
+    return true;
+  }
+  if (lower.endsWith('.sql') || lower.endsWith('.md')) return true;
+  return false;
+}
+
+function safeResolveFile(staticRoot, relPath) {
+  const cleanRel = relPath.replace(/^\/+/, '');
+  const resolved = path.resolve(staticRoot, cleanRel);
+  if (resolved !== staticRoot && !resolved.startsWith(`${staticRoot}${path.sep}`)) {
+    return null;
+  }
+  return resolved;
+}
+
+function findStaticFile(staticRoot, pathname) {
+  const normalized = pathname === '/' ? '/index.html' : pathname.replace(/\/+$/, '');
+  const candidates = [];
+
+  if (path.extname(normalized)) {
+    candidates.push(normalized);
+  } else {
+    candidates.push(`${normalized}.html`);
+    candidates.push(`${normalized}/index.html`);
+    candidates.push(normalized);
+  }
+
+  for (const rel of candidates) {
+    const abs = safeResolveFile(staticRoot, rel);
+    if (!abs) continue;
+    try {
+      const stat = fs.statSync(abs);
+      if (stat.isFile()) {
+        return { filePath: abs, stat, statusCode: 200 };
+      }
+    } catch {
+      // try next candidate
+    }
+  }
+
+  const notFoundPath = safeResolveFile(staticRoot, '404.html');
+  if (notFoundPath && fs.existsSync(notFoundPath)) {
+    return { filePath: notFoundPath, stat: fs.statSync(notFoundPath), statusCode: 404 };
+  }
+
+  return null;
+}
+
+function getCacheControlHeader(pathname, ext) {
+  if (pathname === '/robots.txt' || pathname === '/sitemap.xml') {
+    return 'public, max-age=3600';
+  }
+  if (pathname.startsWith('/_next/static/') || pathname.startsWith('/fonts/')) {
+    return 'public, max-age=31536000, immutable';
+  }
+  if (ext === '.html') {
+    return 'public, max-age=0, must-revalidate';
+  }
+  if (
+    pathname.startsWith('/images/') ||
+    pathname.startsWith('/videos/') ||
+    pathname.startsWith('/documents/')
+  ) {
+    return 'public, max-age=2592000, stale-while-revalidate=86400';
+  }
+  return 'public, max-age=604800, stale-while-revalidate=86400';
+}
+
+export function createAppServer({
+  config: providedConfig = null,
+  storage: providedStorage = null,
+  erp: providedErp = null,
+  rootDir = process.cwd(),
+} = {}) {
+  loadEnvFile(rootDir);
+  const config = providedConfig || getAppConfig();
+  const storage = providedStorage || createMySQLStorage(config);
+  const erp = providedErp || createErpConnector(config, storage);
+  const staticRoot = resolveStaticRoot(rootDir, config.staticDir);
+
+  const leadRateBuckets = new Map();
+  const authFailBuckets = new Map();
+  const idempotencyCache = new Map();
+
+  function pruneMap(map, windowMs) {
+    const cutoff = Date.now() - windowMs;
+    for (const [k, v] of map.entries()) {
+      if ((v.windowStart || v.createdAt || 0) < cutoff) {
+        map.delete(k);
+      }
+    }
+  }
+
+  function isRateLimited(ip) {
+    const now = Date.now();
+    const entry = leadRateBuckets.get(ip);
+    if (!entry || now - entry.windowStart > RATE_LIMIT_WINDOW_MS) {
+      leadRateBuckets.set(ip, { count: 1, windowStart: now });
+      if (leadRateBuckets.size > 2000) pruneMap(leadRateBuckets, RATE_LIMIT_WINDOW_MS);
+      return false;
+    }
+    entry.count += 1;
+    return entry.count > RATE_LIMIT_MAX_LEADS;
+  }
+
+  function isAuthLockedOut(ip) {
+    const now = Date.now();
+    const entry = authFailBuckets.get(ip);
+    if (!entry || now - entry.windowStart > RATE_LIMIT_WINDOW_MS) {
+      return false;
+    }
+    return entry.count >= AUTH_LOCKOUT_MAX_FAILS;
+  }
+
+  function recordAuthFailure(ip) {
+    const now = Date.now();
+    const entry = authFailBuckets.get(ip);
+    if (!entry || now - entry.windowStart > RATE_LIMIT_WINDOW_MS) {
+      authFailBuckets.set(ip, { count: 1, windowStart: now });
+      if (authFailBuckets.size > 2000) pruneMap(authFailBuckets, RATE_LIMIT_WINDOW_MS);
+      return;
+    }
+    entry.count += 1;
+  }
+
+  function extractAdminToken(req, query) {
+    const authHeader = String(req.headers.authorization || '').trim();
+    if (authHeader.toLowerCase().startsWith('bearer ')) {
+      return authHeader.slice(7).trim();
+    }
+    return String(
+      req.headers['x-admin-token'] ||
+        req.headers['x-api-key'] ||
+        query.token ||
+        query.api_token ||
+        ''
+    ).trim();
+  }
+
+  function authorizeAdmin(req, query, { requireMaster = false } = {}) {
+    const ip = getClientIp(req);
+    const token = extractAdminToken(req, query);
+
+    if (requireMaster) {
+      if (config.masterApiToken && token && timingSafeEqualStr(token, config.masterApiToken)) {
+        return { ok: true, mode: 'master_token' };
+      }
+      if (!config.strictLocalAuth && LOOPBACK_IPS.has(ip) && !config.masterApiToken) {
+        return { ok: true, mode: 'loopback_dev' };
+      }
+      return { ok: false };
+    }
+
+    if (config.masterApiToken && token && timingSafeEqualStr(token, config.masterApiToken)) {
+      return { ok: true, mode: 'master_token' };
+    }
+    if (config.adminApiToken && token && timingSafeEqualStr(token, config.adminApiToken)) {
+      return { ok: true, mode: 'admin_token' };
+    }
+    if (!config.strictLocalAuth && LOOPBACK_IPS.has(ip)) {
+      return { ok: true, mode: 'loopback_dev' };
+    }
+    return { ok: false };
+  }
+
+  function serveStaticFile(req, res, pathname) {
+    if (isBlockedStaticPath(pathname)) {
+      sendJson(res, 404, { success: false, error: 'Not found' });
+      return;
+    }
+
+    if (pathname === '/overview' || pathname === '/home') {
+      res.writeHead(308, {
+        ...BASE_SECURITY_HEADERS,
+        Location: '/',
+      });
+      res.end();
+      return;
+    }
+
+    const match = findStaticFile(staticRoot, pathname);
+    if (!match) {
+      sendJson(res, 404, { success: false, error: 'Not found' });
+      return;
+    }
+
+    const { filePath, stat, statusCode } = match;
+    const ext = path.extname(filePath).toLowerCase();
+    const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+    const etag = `"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
+    const cacheControl =
+      statusCode === 404 ? 'no-store' : getCacheControlHeader(pathname, ext);
+
+    const headers = {
+      ...BASE_SECURITY_HEADERS,
+      'Content-Type': contentType,
+      'Cache-Control': cacheControl,
+      ETag: etag,
+    };
+
+    if (ext === '.html') {
+      headers['Content-Security-Policy'] = HTML_CSP;
+    }
+
+    if (statusCode === 200 && req.headers['if-none-match'] === etag) {
+      res.writeHead(304, headers);
+      res.end();
+      return;
+    }
+
+    if (VIDEO_EXTS.has(ext)) {
+      headers['Accept-Ranges'] = 'bytes';
+      const range = req.headers.range;
+      if (range && range.startsWith('bytes=')) {
+        const [startStr, endStr] = range.replace('bytes=', '').split('-');
+        const start = Number.parseInt(startStr, 10) || 0;
+        const end = endStr ? Math.min(stat.size - 1, Number.parseInt(endStr, 10)) : stat.size - 1;
+        if (start >= stat.size || start > end) {
+          res.writeHead(416, {
+            ...headers,
+            'Content-Range': `bytes */${stat.size}`,
+          });
+          res.end();
+          return;
+        }
+        res.writeHead(206, {
+          ...headers,
+          'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+          'Content-Length': end - start + 1,
+        });
+        if (req.method === 'HEAD') {
+          res.end();
+          return;
+        }
+        fs.createReadStream(filePath, { start, end }).pipe(res);
+        return;
+      }
+
+      headers['Content-Length'] = stat.size;
+      res.writeHead(statusCode, headers);
+      if (req.method === 'HEAD') {
+        res.end();
+        return;
+      }
+      fs.createReadStream(filePath).pipe(res);
+      return;
+    }
+
+    const acceptEncoding = String(req.headers['accept-encoding'] || '');
+    const canCompress = COMPRESSIBLE_EXTS.has(ext) && stat.size > 1024;
+
+    if (canCompress && acceptEncoding.includes('br')) {
+      headers['Content-Encoding'] = 'br';
+      headers.Vary = 'Accept-Encoding';
+      res.writeHead(statusCode, headers);
+      if (req.method === 'HEAD') {
+        res.end();
+        return;
+      }
+      fs.createReadStream(filePath).pipe(zlib.createBrotliCompress()).pipe(res);
+      return;
+    }
+
+    if (canCompress && acceptEncoding.includes('gzip')) {
+      headers['Content-Encoding'] = 'gzip';
+      headers.Vary = 'Accept-Encoding';
+      res.writeHead(statusCode, headers);
+      if (req.method === 'HEAD') {
+        res.end();
+        return;
+      }
+      fs.createReadStream(filePath).pipe(zlib.createGzip()).pipe(res);
+      return;
+    }
+
+    headers['Content-Length'] = stat.size;
+    res.writeHead(statusCode, headers);
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
+    fs.createReadStream(filePath).pipe(res);
+  }
+
+  async function handleLeadSubmission(req, res, routeProjectKey = null) {
+    const ip = getClientIp(req);
+    if (isRateLimited(ip)) {
+      sendJson(res, 429, {
+        success: false,
+        error: 'Too many requests. Please wait a few minutes and try again.',
+      });
+      return;
+    }
+
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      sendJson(res, err.statusCode || 400, { success: false, error: err.message });
+      return;
+    }
+
+    const headerKey = String(req.headers['x-project-key'] || '').trim().toLowerCase();
+    const bodyKey = String(body?.projectKey || '').trim().toLowerCase();
+    const paramKey = routeProjectKey ? String(routeProjectKey).trim().toLowerCase() : '';
+
+    if (
+      (paramKey && paramKey !== config.projectKey) ||
+      (headerKey && headerKey !== config.projectKey) ||
+      (bodyKey && bodyKey !== config.projectKey)
+    ) {
+      sendJson(res, 400, {
+        success: false,
+        error: 'Invalid projectKey for this Web App.',
+      });
+      return;
+    }
+
+    const fullName = String(body?.fullName || '').trim();
+    const phoneRaw = String(body?.phone || '').trim();
+    const phoneDigitsOnly = phoneRaw.replace(/\D/g, '');
+    const email = String(body?.email || '').trim();
+
+    if (fullName.length < 2 || phoneDigitsOnly.length < 10 || phoneDigitsOnly.length > 15) {
+      sendJson(res, 400, {
+        success: false,
+        error: 'Please enter your full name and a valid 10-digit phone number.',
+      });
+      return;
+    }
+
+    if (email && !EMAIL_REGEX.test(email)) {
+      sendJson(res, 400, {
+        success: false,
+        error: 'Please enter a valid email address.',
+      });
+      return;
+    }
+
+    const idempotencyKey = String(req.headers['idempotency-key'] || '').trim();
+    if (idempotencyKey) {
+      const cached = idempotencyCache.get(`${config.projectKey}:${idempotencyKey}`);
+      if (cached && Date.now() - cached.createdAt < IDEMPOTENCY_TTL_MS) {
+        sendJson(res, cached.statusCode, cached.payload);
+        return;
+      }
+    }
+
+    const { deduplicated, lead } = await storage.createLead({
+      ...body,
+      fullName,
+      phone: phoneRaw,
+      email,
+      sourceDomain:
+        String(body?.sourceDomain || req.headers.origin || config.liveSiteUrl || '').trim(),
+    });
+
+    if (!deduplicated && config.erpApiUrl) {
+      if (config.erpPushAsync) {
+        erp.pushLead(lead).catch(() => {});
+      } else {
+        await erp.pushLead(lead);
+      }
+    }
+
+    const responsePayload = {
+      success: true,
+      message: 'Thank you! Your inquiry is confirmed.',
+    };
+
+    if (idempotencyKey) {
+      idempotencyCache.set(`${config.projectKey}:${idempotencyKey}`, {
+        statusCode: 201,
+        payload: responsePayload,
+        createdAt: Date.now(),
+      });
+      if (idempotencyCache.size > 1000) pruneMap(idempotencyCache, IDEMPOTENCY_TTL_MS);
+    }
+
+    sendJson(res, 201, responsePayload);
+  }
+
+  async function handlePortalPull(req, res, pathname, query, routeProjectKey = null) {
+    const ip = getClientIp(req);
+    if (isAuthLockedOut(ip)) {
+      sendJson(res, 429, { success: false, error: 'Too many failed authentication attempts.' });
+      return;
+    }
+
+    if (routeProjectKey && String(routeProjectKey).trim().toLowerCase() !== config.projectKey) {
+      sendJson(res, 400, { success: false, error: 'Invalid projectKey for this Web App.' });
+      return;
+    }
+
+    let body = {};
+    if (req.method === 'POST') {
+      try {
+        body = await readJsonBody(req);
+      } catch (err) {
+        sendJson(res, err.statusCode || 400, { success: false, error: err.message });
+        return;
+      }
+    }
+
+    const auth = erp.authenticatePortalPull({
+      headers: req.headers,
+      query,
+      body,
+    });
+
+    if (!auth.ok) {
+      recordAuthFailure(ip);
+      storage.recordPullLog({
+        status: 401,
+        endpoint: pathname,
+        method: req.method,
+        authMode: auth.reason || 'unauthorized',
+        leadsReturned: 0,
+        clientIp: ip,
+        payload: { reason: auth.reason },
+      });
+      sendJson(res, 401, { success: false, error: 'Unauthorized' });
+      return;
+    }
+
+    const startDate = query.start_date || body?.start_date || null;
+    const endDate = query.end_date || body?.end_date || null;
+    const limit = query.limit || body?.limit || 200;
+
+    const leads = await storage.pullPortalLeads({ startDate, endDate, limit });
+    const formatted = leads.map((lead) => erp.formatPortalLead(lead));
+
+    storage.recordPullLog({
+      status: 200,
+      endpoint: pathname,
+      method: req.method,
+      authMode: auth.authMode,
+      leadsReturned: formatted.length,
+      clientIp: ip,
+      payload: { startDate, endDate, count: formatted.length },
+    });
+
+    if (config.portalResponseFormat === 'array') {
+      sendJson(res, 200, formatted);
+      return;
+    }
+
+    sendJson(res, 200, {
+      success: true,
+      project_key: config.projectKey,
+      project_id: config.portalClientId,
+      project_name: config.projectName,
+      count: formatted.length,
+      leads: formatted,
+    });
+  }
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      const reqUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+      const pathname = decodeURIComponent(reqUrl.pathname);
+      const query = Object.fromEntries(reqUrl.searchParams.entries());
+
+      if (!pathname.startsWith('/api/')) {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          sendJson(res, 405, { success: false, error: 'Method not allowed' });
+          return;
+        }
+        serveStaticFile(req, res, pathname);
+        return;
+      }
+
+      // 1. Health Endpoint
+      if (pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD')) {
+        const dbHealth = await storage.pingHealth();
+        const statusCode = dbHealth.connected ? 200 : 503;
+        const payload = {
+          status: dbHealth.connected ? 'ok' : 'degraded',
+          projectKey: config.projectKey,
+          project: config.projectName,
+          prefix: config.projectPrefix,
+          portalClientId: config.portalClientId,
+          database: {
+            engine: 'mysql',
+            driver: 'mysql2',
+            targetVersion: '9.7.4.1 LTS',
+            serverVersion: dbHealth.serverVersion,
+            charset: dbHealth.charset,
+            connected: dbHealth.connected,
+            host: dbHealth.host,
+            port: dbHealth.port,
+            database: dbHealth.database,
+            poolLimit: dbHealth.poolLimit,
+          },
+          openWebhookCircuits: erp.getOpenCircuits(),
+          totalSavedLeads: dbHealth.totalSavedLeads,
+        };
+        if (req.method === 'HEAD') {
+          res.writeHead(statusCode, {
+            ...BASE_SECURITY_HEADERS,
+            'Content-Type': 'application/json; charset=utf-8',
+          });
+          res.end();
+          return;
+        }
+        sendJson(res, statusCode, payload);
+        return;
+      }
+
+      // 2. Lead Ingestion (POST /api/leads & POST /api/projects/:projectKey/leads)
+      const projectLeadsMatch = pathname.match(/^\/api\/projects\/([^/]+)\/leads$/);
+      if (
+        (pathname === '/api/leads' || projectLeadsMatch) &&
+        req.method === 'POST'
+      ) {
+        await handleLeadSubmission(req, res, projectLeadsMatch?.[1] || null);
+        return;
+      }
+
+      // 3. Admin Lead Listing (GET /api/leads & GET /api/projects/:projectKey/leads)
+      if (
+        (pathname === '/api/leads' || projectLeadsMatch) &&
+        req.method === 'GET'
+      ) {
+        const ip = getClientIp(req);
+        if (isAuthLockedOut(ip)) {
+          sendJson(res, 429, { success: false, error: 'Too many failed authentication attempts.' });
+          return;
+        }
+
+        if (
+          projectLeadsMatch &&
+          projectLeadsMatch[1].toLowerCase() !== config.projectKey
+        ) {
+          sendJson(res, 403, { success: false, error: 'Forbidden for this projectKey.' });
+          return;
+        }
+
+        const scopeAll = query.scope === 'all' && pathname === '/api/leads';
+        const auth = authorizeAdmin(req, query, { requireMaster: scopeAll });
+        if (!auth.ok) {
+          recordAuthFailure(ip);
+          sendJson(res, 401, { success: false, error: 'Unauthorized' });
+          return;
+        }
+
+        const result = await storage.getLeads({
+          limit: query.limit,
+          offset: query.offset,
+          scopeAll,
+        });
+
+        if (req.headers['if-none-match'] === result.etag) {
+          res.writeHead(304, {
+            ...BASE_SECURITY_HEADERS,
+            ETag: result.etag,
+            'Cache-Control': 'no-cache',
+          });
+          res.end();
+          return;
+        }
+
+        sendJson(
+          res,
+          200,
+          {
+            success: true,
+            projectKey: scopeAll ? 'all' : config.projectKey,
+            total: result.total,
+            limit: result.limit,
+            offset: result.offset,
+            leads: result.leads,
+          },
+          { ETag: result.etag, 'Cache-Control': 'no-cache' }
+        );
+        return;
+      }
+
+      // 4. Manual ERP Webhook Retry (POST /api/leads/:leadId/retry-erp)
+      const retryMatch = pathname.match(/^\/api\/leads\/([^/]+)\/retry-erp$/);
+      if (retryMatch && req.method === 'POST') {
+        const ip = getClientIp(req);
+        if (isAuthLockedOut(ip)) {
+          sendJson(res, 429, { success: false, error: 'Too many failed authentication attempts.' });
+          return;
+        }
+        const auth = authorizeAdmin(req, query);
+        if (!auth.ok) {
+          recordAuthFailure(ip);
+          sendJson(res, 401, { success: false, error: 'Unauthorized' });
+          return;
+        }
+
+        const lead = await storage.getLeadById(retryMatch[1], config.projectKey);
+        if (!lead) {
+          sendJson(res, 404, { success: false, error: 'Lead not found for this project.' });
+          return;
+        }
+
+        const pushResult = await erp.pushLead(lead, { incrementRetry: true });
+        sendJson(res, 200, {
+          success: true,
+          leadId: lead.leadId,
+          projectKey: config.projectKey,
+          erp: pushResult,
+        });
+        return;
+      }
+
+      // 5. Shared Projects Registry Summary (GET /api/projects)
+      if (pathname === '/api/projects' && req.method === 'GET') {
+        const ip = getClientIp(req);
+        if (isAuthLockedOut(ip)) {
+          sendJson(res, 429, { success: false, error: 'Too many failed authentication attempts.' });
+          return;
+        }
+        const auth = authorizeAdmin(req, query);
+        if (!auth.ok) {
+          recordAuthFailure(ip);
+          sendJson(res, 401, { success: false, error: 'Unauthorized' });
+          return;
+        }
+
+        const projects = await storage.getProjectsSummary();
+        sendJson(res, 200, { success: true, projects });
+        return;
+      }
+
+      // 6. ERP Portal Pull Endpoints
+      const projectPullMatch = pathname.match(/^\/api\/projects\/([^/]+)\/erp-pull$/);
+      if (
+        (pathname === '/api/v0/get-builder-leads' ||
+          pathname === '/api/portal/leads' ||
+          projectPullMatch) &&
+        (req.method === 'GET' || req.method === 'POST')
+      ) {
+        await handlePortalPull(req, res, pathname, query, projectPullMatch?.[1] || null);
+        return;
+      }
+
+      sendJson(res, 404, { success: false, error: 'API route not found' });
+    } catch (err) {
+      if (err instanceof DatabaseUnavailableError) {
+        sendJson(res, 503, {
+          success: false,
+          error: 'Service temporarily unavailable. Please try again shortly.',
+        });
+        return;
+      }
+      sendJson(res, 500, { success: false, error: 'Internal server error' });
+    }
+  });
+
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
+  server.requestTimeout = 15_000;
+
+  async function start() {
+    await new Promise((resolve) => {
+      server.listen(config.port, config.host, resolve);
+    });
+    // Non-blocking initial MySQL warm-up; server stays alive even if MySQL is temporarily down
+    storage.ensureReady().catch(() => {});
+    erp.startSweeper();
+    return server;
+  }
+
+  async function stop() {
+    erp.stopSweeper();
+    await new Promise((resolve) => server.close(resolve));
+    await storage.close();
+  }
+
+  return { server, config, storage, erp, start, stop };
+}
+
+const isDirectEntry =
+  typeof process !== 'undefined' &&
+  Array.isArray(process.argv) &&
+  Boolean(process.argv[1]) &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isDirectEntry) {
+  const app = createAppServer();
+  app
+    .start()
+    .then(() => {
+      console.log(
+        `[${app.config.projectKey}] Server listening on http://${app.config.host}:${app.config.port}`
+      );
+    })
+    .catch((err) => {
+      console.error('Failed to start server:', err);
+      process.exit(1);
+    });
+
+  const shutdown = async (signal) => {
+    console.log(`Received ${signal}, shutting down gracefully...`);
+    try {
+      await app.stop();
+    } finally {
+      process.exit(0);
+    }
+  };
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
+}

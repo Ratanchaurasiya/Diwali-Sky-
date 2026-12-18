@@ -9,8 +9,6 @@ const NON_TEXT_INPUT_TYPES = new Set([
   'image',
 ]);
 
-const MEDIA_SELECTOR = 'img, picture, svg, video, canvas, a';
-
 let activeCleanup = null;
 
 function getElementFromTarget(target) {
@@ -54,37 +52,6 @@ function clearNonEditableSelection() {
     selection.removeAllRanges();
   } catch {
     // Ignore browser-specific selection clearing errors
-  }
-}
-
-function protectSingleElement(element) {
-  if (!(element instanceof Element)) return;
-
-  if (element.matches(MEDIA_SELECTOR) && element.getAttribute('draggable') !== 'false') {
-    element.setAttribute('draggable', 'false');
-  }
-
-  if (element.tagName === 'VIDEO') {
-    const current = element.getAttribute('controlsList') || '';
-    if (!current.split(/\s+/).includes('nodownload')) {
-      element.setAttribute('controlsList', current ? `${current} nodownload` : 'nodownload');
-    }
-  }
-}
-
-function protectMediaTree(root) {
-  if (!root || typeof root.querySelectorAll !== 'function') {
-    if (root instanceof Element) protectSingleElement(root);
-    return;
-  }
-
-  if (root instanceof Element) {
-    protectSingleElement(root);
-  }
-
-  const nodes = root.querySelectorAll(MEDIA_SELECTOR);
-  for (let i = 0; i < nodes.length; i += 1) {
-    protectSingleElement(nodes[i]);
   }
 }
 
@@ -157,27 +124,6 @@ export function initContentProtection() {
     }
   };
 
-  protectMediaTree(document.body || document.documentElement);
-
-  const observer = new MutationObserver((mutations) => {
-    for (let i = 0; i < mutations.length; i += 1) {
-      const addedNodes = mutations[i].addedNodes;
-      for (let j = 0; j < addedNodes.length; j += 1) {
-        const node = addedNodes[j];
-        if (node instanceof Element) {
-          protectMediaTree(node);
-        }
-      }
-    }
-  });
-
-  if (document.documentElement) {
-    observer.observe(document.documentElement, {
-      childList: true,
-      subtree: true,
-    });
-  }
-
   document.addEventListener('contextmenu', handleContextMenu, true);
   document.addEventListener('dragstart', handleDragStart, true);
   document.addEventListener('selectstart', handleSelectStart, true);
@@ -187,7 +133,6 @@ export function initContentProtection() {
   document.addEventListener('keydown', handleKeyDown, true);
 
   activeCleanup = () => {
-    observer.disconnect();
     document.removeEventListener('contextmenu', handleContextMenu, true);
     document.removeEventListener('dragstart', handleDragStart, true);
     document.removeEventListener('selectstart', handleSelectStart, true);

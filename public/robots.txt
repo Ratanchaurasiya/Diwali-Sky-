@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Allow: /_next/static/
+Allow: /_next/image
+Disallow: /api/
+Disallow: /_next/data/
+
+Sitemap: https://diwaliskyz.com/sitemap.xml

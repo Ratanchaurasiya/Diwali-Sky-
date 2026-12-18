@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
@@ -239,7 +240,7 @@ export default function BrochureModal({
                 </p>
                 <p className="text-xs text-[#646982] mt-1 leading-relaxed">
                   Includes 3 BHK King Size (260 Sq. Yd.) floor plans, typical &amp; ground layouts, amenities, and
-                  RERA project specifications for DIWALI SKYZ at Vaishnodevi Circle.
+                  verified project specifications for DIWALI SKYZ at Vaishnodevi Circle.
                 </p>
               </div>
             </div>
@@ -435,6 +436,26 @@ export default function BrochureModal({
                   </motion.div>
                 )}
               </AnimatePresence>
+
+              <p className="text-[11px] text-[#646982] leading-relaxed">
+                By clicking <span className="font-semibold text-[#181a2f]">Submit &amp; Unlock Brochure</span>, you agree to the DIWALI SKYZ{' '}
+                <Link
+                  href="/terms-and-conditions"
+                  onClick={onClose}
+                  className="text-[#22233b] font-semibold underline decoration-[#c49a52]/70 underline-offset-2 hover:text-[#c49a52] transition-colors"
+                >
+                  Terms &amp; Conditions
+                </Link>{' '}
+                and{' '}
+                <Link
+                  href="/privacy-policy"
+                  onClick={onClose}
+                  className="text-[#22233b] font-semibold underline decoration-[#c49a52]/70 underline-offset-2 hover:text-[#c49a52] transition-colors"
+                >
+                  Privacy Policy
+                </Link>
+                .
+              </p>
 
               <div className="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <span className="inline-flex items-center gap-1.5 text-[11px] text-[#646982]">

@@ -56,7 +56,7 @@ export default function BrochureSection({ onOpenBrochure }) {
                 '3 BHK Unit & Floor Plans',
                 'Construction Specifications',
                 'Location & Landmarks Map',
-                `RERA: ${PROJECT_INFO.reraNumber.slice(-15)}`,
+                '260 Sq. Yd. · 3 Master Bedrooms',
               ].map((item) => (
                 <div key={item} className="flex items-center gap-2.5 text-xs text-[#e3c383]">
                   <CheckCircle2 className="w-4 h-4 text-[#c49a52] shrink-0" />

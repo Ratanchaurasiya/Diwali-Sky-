@@ -1,12 +1,9 @@
 import { EMAIL_REGEX } from '@/utils/validation';
 
-const DEFAULT_API_BASE_URL = 'https://projects.advaityaprojects.com';
 const DEFAULT_PROJECT_KEY = 'diwali-skyz';
 const REQUEST_TIMEOUT_MS = 12_000;
 
-export const API_BASE_URL = String(
-  process.env.NEXT_PUBLIC_API_BASE_URL || DEFAULT_API_BASE_URL
-)
+export const API_BASE_URL = String(process.env.NEXT_PUBLIC_API_BASE_URL || '')
   .trim()
   .replace(/\/+$/, '');
 

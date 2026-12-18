@@ -1,0 +1,20 @@
+[Unit]
+Description=DIWALI SKYZ Merged Next.js Static + MySQL Backend Server
+After=network.target mysql.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/diwali-skyz
+EnvironmentFile=/var/www/diwali-skyz/.env
+ExecStart=/usr/bin/node /var/www/diwali-skyz/server.js
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=15
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

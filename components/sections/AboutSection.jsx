@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { CheckCircle2, ShieldCheck, MapPin, Building2, ArrowRight } from 'lucide-react';
+import { CheckCircle2, ShieldCheck, MapPin, Building2, ArrowRight, Sun } from 'lucide-react';
 import TypewriterTitle from '@/components/common/TypewriterTitle';
 import { MotionCard, MotionItem, ParallaxFrame } from '@/components/common/MotionPrimitives';
 import { BROCHURE_SPECIFICATIONS, PROJECT_INFO } from '@/lib/diwaliSkyzData';
@@ -54,10 +54,10 @@ const AboutSection = () => {
                   </div>
                   <div className="min-w-0">
                     <h3 className="text-sm font-bold text-[#181a2f] font-serif">
-                      Registered &amp; Ready for Possession
+                      Ready for Possession
                     </h3>
-                    <p className="text-[11px] text-[#4b516b] mt-0.5 break-all sm:break-normal">
-                      RERA Reg: {PROJECT_INFO.reraNumber}
+                    <p className="text-[11px] text-[#4b516b] mt-0.5">
+                      Only 2 Towers · 108 Pure Residential 3 BHK Homes
                     </p>
                   </div>
                 </div>
@@ -107,6 +107,25 @@ const AboutSection = () => {
 
             <MotionCard
               delay={0.2}
+              className="p-6 rounded-2xl bg-[#f3f5fa] border border-[#d8deeb] hover:border-[#c49a52] transition-colors"
+            >
+              <div className="flex items-start gap-4">
+                <div className="w-10 h-10 rounded-full bg-white border border-[#d8deeb] flex items-center justify-center shrink-0 mt-0.5">
+                  <Sun className="w-4 h-4 text-[#c49a52]" />
+                </div>
+                <div>
+                  <h3 className="text-base sm:text-lg font-bold text-[#181a2f] font-serif">
+                    Spacious Balcony
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#4b516b] mt-1.5 leading-relaxed font-light">
+                    Every 3 BHK residence opens onto an extra-large 11&apos;-0&quot; × 5&apos;-6&quot; private balcony overlooking the landscaped central courtyard, filling your home with fresh airflow and natural daylight.
+                  </p>
+                </div>
+              </div>
+            </MotionCard>
+
+            <MotionCard
+              delay={0.24}
               className="p-6 rounded-2xl bg-[#f3f5fa] border border-[#d8deeb] hover:border-[#c49a52] transition-colors"
             >
               <div className="flex items-start gap-4">

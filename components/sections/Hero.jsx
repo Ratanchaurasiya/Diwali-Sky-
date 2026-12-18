@@ -5,8 +5,6 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { motion, useScroll, useSpring, useTransform } from 'framer-motion';
 import {
-  ShieldCheck,
-  MapPin,
   ArrowUpRight,
   FileText,
 } from 'lucide-react';
@@ -168,6 +166,7 @@ const Hero = ({ onOpenBrochure, onOpenOfferVideo }) => {
               muted
               loop
               playsInline
+              controlsList="nodownload"
               preload="metadata"
               onCanPlay={() => setVideoReady(true)}
               onEnded={handleVideoEnded}
@@ -195,23 +194,6 @@ const Hero = ({ onOpenBrochure, onOpenOfferVideo }) => {
             disableParallax ? '' : 'will-change-transform'
           }`}
         >
-          {/* Top Metadata Strip */}
-          <motion.div
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.08, ease: LUXURY_EASE }}
-            className="flex flex-wrap items-center justify-between gap-4 text-[11px] sm:text-xs font-sans uppercase tracking-[0.16em] opacity-85 mb-6 sm:mb-7"
-          >
-            <span className="inline-flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[#e3c383] shrink-0" />
-              <span>Premium Pure Residential Community</span>
-            </span>
-            <span className="hidden md:inline-flex items-center gap-2">
-              <MapPin className="w-4 h-4 text-[#e3c383] shrink-0" />
-              <span>Vaishnodevi Circle · Ahmedabad</span>
-            </span>
-          </motion.div>
-
           {/* Pulsing Ready-to-Move Kicker */}
           <motion.span
             initial={{ opacity: 0, y: 16 }}

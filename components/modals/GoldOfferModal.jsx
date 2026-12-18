@@ -126,6 +126,7 @@ export default function GoldOfferModal({ isOpen, onClose, onBookVisit }) {
             muted={isMuted}
             loop
             playsInline
+            controlsList="nodownload"
             preload="auto"
             onClick={togglePlay}
             onPlay={() => setIsPlaying(true)}

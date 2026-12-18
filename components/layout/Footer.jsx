@@ -1,7 +1,8 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowUpRight, ArrowUp, ShieldCheck, MessageCircle, Download } from 'lucide-react';
+import { ArrowUpRight, ArrowUp, MessageCircle, Download } from 'lucide-react';
 import BrandLogo from '@/components/branding/BrandLogo';
 import AdvaityaLogo from '@/components/branding/AdvaityaLogo';
 import { PROJECT_INFO } from '@/lib/diwaliSkyzData';
@@ -11,15 +12,6 @@ export default function Footer({ onOpenBrochure }) {
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
-
-  const footerSellingProposition = PROJECT_INFO.sellingProposition.replaceAll(
-    'Vaishnodevi Circle',
-    'Vaishnodevi Ni Lagdi'
-  );
-  const footerAddress = PROJECT_INFO.address.replaceAll(
-    'Vaishnodevi Circle',
-    'Vaishnodevi Ni Lagdi'
-  );
 
   return (
     <footer className="relative bg-[#141628] text-[#cdd3e4] pt-[90px] pb-[110px] lg:pb-[30px] overflow-hidden border-t border-[#2c2f4d]">
@@ -32,7 +24,7 @@ export default function Footer({ onOpenBrochure }) {
             </span>
             <br />
             <em className="inline-block pr-2 italic font-medium bg-gradient-to-r from-[#fbe79e] via-[#d4af37] to-[#b8860b] bg-clip-text text-transparent drop-shadow-[0_2px_14px_rgba(212,175,55,0.25)]">
-              Vaishnodevi Ni Lagdi.
+              Vaishnodevi Circle.
             </em>
           </h2>
           <Link
@@ -60,12 +52,29 @@ export default function Footer({ onOpenBrochure }) {
             </Link>
 
             <p className="text-[14px] text-[#a7aec4] max-w-[340px] leading-relaxed">
-              {footerSellingProposition}
+              {PROJECT_INFO.sellingProposition}
             </p>
 
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#22233b] border border-[#343759] text-[#e3c383] text-[11px] font-sans uppercase tracking-wider">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#c49a52] shrink-0" />
-              <span className="break-all sm:break-normal">RERA: {PROJECT_INFO.reraNumber}</span>
+            <div className="inline-flex items-center gap-3.5 p-2.5 pr-4 rounded-xl bg-[#22233b] border border-[#343759]">
+              <div className="bg-white p-1.5 rounded-lg shrink-0">
+                <Image
+                  src="/images/project-qr.png"
+                  alt="DIWALI SKYZ QR Code"
+                  width={80}
+                  height={80}
+                  unoptimized
+                  style={{ imageRendering: 'pixelated' }}
+                  className="w-20 h-20 block"
+                />
+              </div>
+              <div className="space-y-0.5">
+                <span className="block text-[11px] font-sans font-semibold uppercase tracking-[0.16em] text-[#e3c383]">
+                  Scan QR Code
+                </span>
+                <span className="block text-[11px] text-[#a7aec4] leading-snug">
+                  Official Project Details
+                </span>
+              </div>
             </div>
           </div>
 
@@ -93,7 +102,7 @@ export default function Footer({ onOpenBrochure }) {
               Site Address &amp; Contact
             </h4>
             <div className="grid gap-2.5 text-[14px] text-[#a7aec4]">
-              <p className="m-0 leading-relaxed">{footerAddress}</p>
+              <p className="m-0 leading-relaxed">{PROJECT_INFO.address}</p>
               <a href={PROJECT_INFO.contact.phoneHref} className="hover:text-[#e3c383] transition-colors font-medium text-white">
                 {PROJECT_INFO.contact.phoneDisplay}
               </a>
@@ -128,9 +137,15 @@ export default function Footer({ onOpenBrochure }) {
         {/* Bottom Copyright */}
         <div className="border-t border-[#2c2f4d] mt-14 pt-6 text-[12px] text-[#838ba8] flex flex-wrap justify-between items-center gap-4">
           <span suppressHydrationWarning>
-            © {new Date().getFullYear()} DIWALI SKYZ by Advaitya Projects — Vaishnodevi Ni Lagdi, Ahmedabad. All rights reserved.
+            © {new Date().getFullYear()} DIWALI SKYZ by Advaitya Projects — Vaishnodevi Circle, Ahmedabad. All rights reserved.
           </span>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-4 sm:gap-5">
+            <Link href="/terms-and-conditions" className="hover:text-[#e3c383] transition-colors">
+              Terms &amp; Conditions
+            </Link>
+            <Link href="/privacy-policy" className="hover:text-[#e3c383] transition-colors">
+              Privacy Policy
+            </Link>
             <button
               type="button"
               onClick={scrollToTop}

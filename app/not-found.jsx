@@ -7,6 +7,9 @@ export const metadata = {
   title: NOT_FOUND_META.title,
   description: NOT_FOUND_META.description,
   robots: NOT_FOUND_META.robots,
+  alternates: {
+    canonical: null,
+  },
 };
 
 export default function NotFound() {

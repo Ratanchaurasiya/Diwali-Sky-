@@ -29,7 +29,7 @@ const FaqAccordion = () => {
             Good To Know <span className="italic text-[#c49a52]">Before You Visit</span>
           </TypewriterTitle>
           <p className="text-[#4b516b] text-sm sm:text-base font-light leading-relaxed max-w-md">
-            Clear answers regarding DIWALI SKYZ configurations, pure residential status, RERA registration, and site visit scheduling. Can&apos;t find what you need? Our team is a message away.
+            Clear answers regarding DIWALI SKYZ configurations, pure residential status, floor plans, and site visit scheduling. Can&apos;t find what you need? Our team is a message away.
           </p>
           <div className="pt-1">
             <a

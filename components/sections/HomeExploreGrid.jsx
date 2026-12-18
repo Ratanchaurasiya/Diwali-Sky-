@@ -20,7 +20,7 @@ const PAGE_CARDS = [
     eyebrow: '01 • Architecture & Specs',
     title: 'About DIWALI SKYZ',
     description:
-      'Pure residential living with zero commercial spaces, RERA-verified specifications, and 108 exclusive corner homes.',
+      'Pure residential living with zero commercial spaces, verified construction specifications, and 108 exclusive corner homes.',
     image: '/images/aerial-two-towers.webp',
     icon: Building2,
   },

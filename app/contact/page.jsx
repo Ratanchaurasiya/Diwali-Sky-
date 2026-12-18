@@ -4,14 +4,31 @@ import SiteVisitSection from '@/components/sections/SiteVisitSection';
 import LocationSection from '@/components/sections/LocationSection';
 import FaqAccordion from '@/components/sections/FaqAccordion';
 import ScrollReveal from '@/components/common/ScrollReveal';
-import { PROJECT_INFO } from '@/lib/diwaliSkyzData';
+import { PROJECT_INFO, DIWALI_SKYZ_FAQS } from '@/lib/diwaliSkyzData';
 import { buildPageMetadata } from '@/config/routeMeta';
 
 export const metadata = buildPageMetadata('/contact');
 
+const FAQ_PAGE_JSON_LD = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: DIWALI_SKYZ_FAQS.map((faq) => ({
+    '@type': 'Question',
+    name: faq.question,
+    acceptedAnswer: {
+      '@type': 'Answer',
+      text: faq.answer,
+    },
+  })),
+};
+
 export default function ContactPage() {
   return (
     <div>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(FAQ_PAGE_JSON_LD) }}
+      />
       <PageBanner
         eyebrow="PRIVATE SITE VISIT & ENQUIRIES"
         title="Contact"

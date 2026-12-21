@@ -79,7 +79,7 @@ const BASE_SECURITY_HEADERS = {
 };
 
 const HTML_CSP =
-  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob:; frame-src 'self' https://www.google.com https://maps.google.com https://drive.google.com https://*.google.com; connect-src 'self' https://projects.advaityaprojects.com; object-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+  "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob:; frame-src 'self' https://www.google.com https://maps.google.com https://drive.google.com https://*.google.com; connect-src 'self' https://projects.advaityaprojects.com https://www.google-analytics.com https://region1.google-analytics.com; object-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
 
 function getClientIp(req) {
   const fwd = String(req.headers['x-forwarded-for'] || '')
@@ -329,16 +329,26 @@ export function createAppServer({
     return { ok: false };
   }
 
-  function serveStaticFile(req, res, pathname) {
+  function serveStaticFile(req, res, pathname, search = '') {
     if (isBlockedStaticPath(pathname)) {
       sendJson(res, 404, { success: false, error: 'Not found' });
       return;
     }
 
-    if (pathname === '/overview' || pathname === '/home') {
+    if (pathname === '/overview' || pathname === '/home' || pathname === '/index.html') {
       res.writeHead(308, {
         ...BASE_SECURITY_HEADERS,
-        Location: '/',
+        Location: `/${search}`,
+      });
+      res.end();
+      return;
+    }
+
+    if (pathname.length > 1 && pathname.endsWith('/')) {
+      const trimmedPath = pathname.replace(/\/+$/, '') || '/';
+      res.writeHead(308, {
+        ...BASE_SECURITY_HEADERS,
+        Location: `${trimmedPath}${search}`,
       });
       res.end();
       return;
@@ -632,7 +642,7 @@ export function createAppServer({
           sendJson(res, 405, { success: false, error: 'Method not allowed' });
           return;
         }
-        serveStaticFile(req, res, pathname);
+        serveStaticFile(req, res, pathname, reqUrl.search);
         return;
       }
 

@@ -154,6 +154,7 @@ const Hero = ({ onOpenBrochure, onOpenOfferVideo }) => {
             alt={HERO_VIDEO.alt}
             fill
             priority
+            fetchPriority="high"
             sizes="100vw"
             className="object-cover opacity-[0.58]"
           />

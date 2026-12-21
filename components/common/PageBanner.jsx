@@ -1,8 +1,10 @@
 'use client';
 
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { ChevronRight } from 'lucide-react';
 import TypewriterTitle from '@/components/common/TypewriterTitle';
+import { DEFAULT_SITE_URL } from '@/config/routeMeta';
 
 export default function PageBanner({
   eyebrow,
@@ -13,8 +15,33 @@ export default function PageBanner({
   badges = [],
   actions = null,
 }) {
+  const pathname = usePathname() || '/';
+  const normalizedPath = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
+  const breadcrumbJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      {
+        '@type': 'ListItem',
+        position: 1,
+        name: 'Home',
+        item: `${DEFAULT_SITE_URL}/`,
+      },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: breadcrumbLabel,
+        item: `${DEFAULT_SITE_URL}${normalizedPath}`,
+      },
+    ],
+  };
+
   return (
     <section className="relative pt-28 sm:pt-36 pb-14 sm:pb-16 bg-[#16182c] text-[#f3f5fa] border-b border-[#2d3052] overflow-hidden">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+      />
       <div
         className="pointer-events-none absolute inset-0 opacity-30"
         style={{

@@ -1,3 +1,4 @@
+import Script from 'next/script';
 import { Cormorant_Garamond, Manrope } from 'next/font/google';
 import '@/styles/globals.css';
 import '@/styles/contentProtection.css';
@@ -57,50 +58,91 @@ export const metadata = {
   },
 };
 
-const APARTMENT_COMPLEX_JSON_LD = {
+const GA_MEASUREMENT_ID = /^G-[A-Z0-9]+$/i.test(
+  String(process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID || '').trim()
+)
+  ? String(process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID).trim()
+  : '';
+
+const SITE_STRUCTURED_DATA = {
   '@context': 'https://schema.org',
-  '@type': 'ApartmentComplex',
-  name: 'DIWALI SKYZ',
-  url: `${DEFAULT_SITE_URL}/`,
-  description:
-    'Ready-to-Move 3 BHK King Size residential apartments with 3 master bedrooms, 260 Sq. Yd. layout, 80 Ft. open space between 2 towers, and 108 pure residential units at Vaishnodevi Circle, Ahmedabad.',
-  image: `${DEFAULT_SITE_URL}/images/og-image.jpg`,
-  telephone: '+919998409309',
-  email: 'diwaliskyz.official@gmail.com',
-  numberOfAccommodationUnits: 108,
-  geo: {
-    '@type': 'GeoCoordinates',
-    latitude: 23.1335,
-    longitude: 72.5415,
-  },
-  address: {
-    '@type': 'PostalAddress',
-    streetAddress: 'Beside Tragad Underpass, Nr. Ratna Paradise, Vaishnodevi Circle',
-    addressLocality: 'Ahmedabad',
-    addressRegion: 'Gujarat',
-    postalCode: '382421',
-    addressCountry: 'IN',
-  },
-  hasMap: 'https://maps.app.goo.gl/Xm5vzc9yoyW9eA1Z9?g_st=iw',
-  openingHoursSpecification: {
-    '@type': 'OpeningHoursSpecification',
-    dayOfWeek: [
-      'Monday',
-      'Tuesday',
-      'Wednesday',
-      'Thursday',
-      'Friday',
-      'Saturday',
-      'Sunday',
-    ],
-    opens: '10:00',
-    closes: '19:00',
-  },
-  amenityFeature: [
-    { '@type': 'LocationFeatureSpecification', name: 'Pure Residential Community', value: true },
-    { '@type': 'LocationFeatureSpecification', name: '80 Ft. Open Space Between Two Towers', value: true },
-    { '@type': 'LocationFeatureSpecification', name: '3 Master Bedrooms', value: true },
-    { '@type': 'LocationFeatureSpecification', name: 'Double Basement Car Parking', value: true },
+  '@graph': [
+    {
+      '@type': 'Organization',
+      '@id': `${DEFAULT_SITE_URL}/#organization`,
+      name: 'D.B. Corporation — Advaitya Projects',
+      url: `${DEFAULT_SITE_URL}/`,
+      logo: {
+        '@type': 'ImageObject',
+        url: `${DEFAULT_SITE_URL}/advaitya-logo.webp`,
+      },
+      contactPoint: {
+        '@type': 'ContactPoint',
+        telephone: '+91-99984-09309',
+        contactType: 'sales',
+        email: 'diwaliskyz.official@gmail.com',
+        areaServed: 'IN',
+        availableLanguage: ['en', 'hi', 'gu'],
+      },
+    },
+    {
+      '@type': 'WebSite',
+      '@id': `${DEFAULT_SITE_URL}/#website`,
+      url: `${DEFAULT_SITE_URL}/`,
+      name: 'DIWALI SKYZ',
+      description:
+        'Ready-to-Move 3 BHK King Size Homes (260 Sq. Yd.) in a Pure Residential Community at Vaishnodevi Circle, Ahmedabad.',
+      publisher: {
+        '@id': `${DEFAULT_SITE_URL}/#organization`,
+      },
+      inLanguage: 'en-IN',
+    },
+    {
+      '@type': 'ApartmentComplex',
+      '@id': `${DEFAULT_SITE_URL}/#apartment-complex`,
+      name: 'DIWALI SKYZ',
+      url: `${DEFAULT_SITE_URL}/`,
+      description:
+        'Ready-to-Move 3 BHK King Size residential apartments with 3 master bedrooms, 260 Sq. Yd. layout, 80 Ft. open space between 2 towers, and 108 pure residential units at Vaishnodevi Circle, Ahmedabad.',
+      image: `${DEFAULT_SITE_URL}/images/og-image.jpg`,
+      telephone: '+919998409309',
+      email: 'diwaliskyz.official@gmail.com',
+      numberOfAccommodationUnits: 108,
+      geo: {
+        '@type': 'GeoCoordinates',
+        latitude: 23.1335,
+        longitude: 72.5415,
+      },
+      address: {
+        '@type': 'PostalAddress',
+        streetAddress: 'Beside Tragad Underpass, Nr. Ratna Paradise, Vaishnodevi Circle',
+        addressLocality: 'Ahmedabad',
+        addressRegion: 'Gujarat',
+        postalCode: '382421',
+        addressCountry: 'IN',
+      },
+      hasMap: 'https://maps.app.goo.gl/Xm5vzc9yoyW9eA1Z9?g_st=iw',
+      openingHoursSpecification: {
+        '@type': 'OpeningHoursSpecification',
+        dayOfWeek: [
+          'Monday',
+          'Tuesday',
+          'Wednesday',
+          'Thursday',
+          'Friday',
+          'Saturday',
+          'Sunday',
+        ],
+        opens: '10:00',
+        closes: '19:00',
+      },
+      amenityFeature: [
+        { '@type': 'LocationFeatureSpecification', name: 'Pure Residential Community', value: true },
+        { '@type': 'LocationFeatureSpecification', name: '80 Ft. Open Space Between Two Towers', value: true },
+        { '@type': 'LocationFeatureSpecification', name: '3 Master Bedrooms', value: true },
+        { '@type': 'LocationFeatureSpecification', name: 'Double Basement Car Parking', value: true },
+      ],
+    },
   ],
 };
 
@@ -110,8 +152,19 @@ export default function RootLayout({ children }) {
       <body className="bg-[#f3f5fa] text-[#181a2f] font-sans antialiased selection:bg-[#22233b] selection:text-white overflow-x-hidden min-h-screen">
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(APARTMENT_COMPLEX_JSON_LD) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(SITE_STRUCTURED_DATA) }}
         />
+        {GA_MEASUREMENT_ID && (
+          <>
+            <Script
+              src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
+              strategy="afterInteractive"
+            />
+            <Script id="ga4-init" strategy="afterInteractive">
+              {`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${GA_MEASUREMENT_ID}',{anonymize_ip:true});`}
+            </Script>
+          </>
+        )}
         <MainLayout>{children}</MainLayout>
         <div id="modal-root" />
       </body>

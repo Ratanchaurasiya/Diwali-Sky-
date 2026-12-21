@@ -67,6 +67,12 @@ export const ROUTE_META = {
       'Learn how DIWALI SKYZ collects, uses, stores, and protects personal information submitted through our website and enquiry forms.',
     robots: 'index, follow',
   },
+  '/sitemap': {
+    title: 'HTML Sitemap | DIWALI SKYZ — Vaishnodevi Circle, Ahmedabad',
+    description:
+      'Browse the complete directory of DIWALI SKYZ pages: overview, 3 BHK floor plans, project highlights, gallery, videos, location, contact, and legal information.',
+    robots: 'index, follow',
+  },
 };
 
 export const NOT_FOUND_META = {

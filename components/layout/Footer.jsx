@@ -80,9 +80,9 @@ export default function Footer({ onOpenBrochure }) {
 
           {/* Navigation Column */}
           <div>
-            <h4 className="font-sans text-[12px] font-semibold tracking-[0.2em] uppercase text-[#e3c383] mb-[18px]">
+            <h3 className="font-sans text-[12px] font-semibold tracking-[0.2em] uppercase text-[#e3c383] mb-[18px]">
               Explore Pages
-            </h4>
+            </h3>
             <nav aria-label="Footer navigation" className="grid gap-2.5 text-[14px] text-[#a7aec4]">
               {FOOTER_NAV_LINKS.map((link) => (
                 <Link
@@ -98,9 +98,9 @@ export default function Footer({ onOpenBrochure }) {
 
           {/* Address & Contact Column */}
           <div className="space-y-4">
-            <h4 className="font-sans text-[12px] font-semibold tracking-[0.2em] uppercase text-[#e3c383] mb-[18px]">
+            <h3 className="font-sans text-[12px] font-semibold tracking-[0.2em] uppercase text-[#e3c383] mb-[18px]">
               Site Address &amp; Contact
-            </h4>
+            </h3>
             <div className="grid gap-2.5 text-[14px] text-[#a7aec4]">
               <p className="m-0 leading-relaxed">{PROJECT_INFO.address}</p>
               <a href={PROJECT_INFO.contact.phoneHref} className="hover:text-[#e3c383] transition-colors font-medium text-white">
@@ -145,6 +145,9 @@ export default function Footer({ onOpenBrochure }) {
             </Link>
             <Link href="/privacy-policy" className="hover:text-[#e3c383] transition-colors">
               Privacy Policy
+            </Link>
+            <Link href="/sitemap" className="hover:text-[#e3c383] transition-colors">
+              Sitemap
             </Link>
             <button
               type="button"

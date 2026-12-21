@@ -64,9 +64,11 @@ const MIME_TYPES = {
   '.pdf': 'application/pdf',
   '.mp4': 'video/mp4',
   '.webm': 'video/webm',
+  '.m3u8': 'application/vnd.apple.mpegurl',
+  '.ts': 'video/mp2t',
 };
 
-const COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.txt', '.xml', '.svg']);
+const COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.txt', '.xml', '.svg', '.m3u8']);
 const VIDEO_EXTS = new Set(['.mp4', '.webm']);
 
 const BASE_SECURITY_HEADERS = {

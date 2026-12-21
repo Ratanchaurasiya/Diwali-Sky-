@@ -9,6 +9,7 @@ const eslintConfig = defineConfig([
     'build/**',
     'dist/**',
     'node_modules/**',
+    'public/**',
   ]),
 ]);
 

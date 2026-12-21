@@ -19,6 +19,7 @@ import {
 import { MotionCard } from '@/components/common/MotionPrimitives';
 import { PROJECT_INFO } from '@/lib/diwaliSkyzData';
 import { isConstrainedDeviceOrNetwork, prefersReducedMotionQuery } from '@/utils/deviceCapabilities';
+import { useHlsVideo } from '@/hooks/useHlsVideo';
 
 const SHOWCASE_VIDEOS = [
   {
@@ -30,6 +31,7 @@ const SHOWCASE_VIDEOS = [
     description:
       'Soar over Tower A and Tower B at Vaishnodevi Circle to experience the twin-tower elevation, 80 ft. landscaped open courtyard, and direct S.P. Ring Road connectivity.',
     tags: ['Twin Towers A & B', '80 Ft. Open Space', 'Vaishnodevi Circle'],
+    hlsSrc: PROJECT_INFO.media.projectVideoHlsUrl,
     src: PROJECT_INFO.media.projectVideoLocalUrl,
     poster: '/images/aerial-two-towers.webp',
     posterAlt: 'DIWALI SKYZ Official Project Video aerial twin-tower thumbnail at Vaishnodevi Circle',
@@ -49,6 +51,7 @@ const SHOWCASE_VIDEOS = [
     description:
       'Step inside the actual ready-to-move 260 Sq. Yd. 3 BHK residence featuring sunlit living and dining spaces, three master suites, kitchen, and extra-large balcony.',
     tags: ['260 Sq. Yd.', '3 Master Bedrooms', 'Ready-to-Move'],
+    hlsSrc: PROJECT_INFO.media.sampleHouseHlsUrl,
     src: PROJECT_INFO.media.sampleHouseLocalUrl,
     poster: '/images/interior-living-dining.webp',
     posterAlt: 'DIWALI SKYZ 3 BHK Sample House living and dining tour thumbnail',
@@ -143,6 +146,10 @@ function FullscreenVideoModal({ videoKey, onClose }) {
       });
     };
   }, [videoKey, onClose, handleClose]);
+
+  useHlsVideo(videoRef, videoConfig?.hlsSrc, videoConfig?.src, {
+    enabled: Boolean(videoConfig),
+  });
 
   useEffect(() => {
     if (!videoConfig) return undefined;
@@ -254,7 +261,6 @@ function FullscreenVideoModal({ videoKey, onClose }) {
       <div className="relative w-full h-full flex items-center justify-center bg-black">
         <video
           ref={videoRef}
-          src={videoConfig.src}
           poster={videoConfig.poster}
           autoPlay
           loop
@@ -355,6 +361,8 @@ function ShowcaseVideoRow({
 }) {
   const rowRef = useRef(null);
   const videoRef = useRef(null);
+
+  useHlsVideo(videoRef, config.hlsSrc, config.src);
   const programmaticPauseRef = useRef(false);
   const [hasPlayedOnce, setHasPlayedOnce] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -472,7 +480,6 @@ function ShowcaseVideoRow({
         >
           <video
             ref={videoRef}
-            src={config.src}
             poster={config.poster}
             preload="metadata"
             muted={isMuted}

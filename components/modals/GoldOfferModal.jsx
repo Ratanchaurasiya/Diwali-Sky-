@@ -3,13 +3,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, Pause, Play, Sparkles, Volume2, VolumeX, X } from 'lucide-react';
+import { useHlsVideo } from '@/hooks/useHlsVideo';
 
-const PROMO_VIDEO_SRC = '/videos/50g-gold-offer-promo.mp4';
+const PROMO_HLS_SRC = '/videos/hls/50g-gold-offer-promo/index.m3u8';
 
 export default function GoldOfferModal({ isOpen, onClose, onBookVisit }) {
   const videoRef = useRef(null);
   const [isPlaying, setIsPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(true);
+
+  useHlsVideo(videoRef, PROMO_HLS_SRC, '', { enabled: isOpen });
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -121,7 +124,6 @@ export default function GoldOfferModal({ isOpen, onClose, onBookVisit }) {
         <div className="relative w-full aspect-[9/16] max-h-[72dvh] bg-black overflow-hidden">
           <video
             ref={videoRef}
-            src={PROMO_VIDEO_SRC}
             autoPlay
             muted={isMuted}
             loop

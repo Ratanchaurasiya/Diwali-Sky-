@@ -12,6 +12,7 @@ import AnimatedCounter from '@/components/common/AnimatedCounter';
 import HeroGoldOfferSticker from '@/components/sections/HeroGoldOfferSticker';
 import { PROJECT_INFO } from '@/lib/diwaliSkyzData';
 import { useLayoutActions } from '@/hooks/useLayoutActions';
+import { useHlsVideo } from '@/hooks/useHlsVideo';
 import {
   isConstrainedDeviceOrNetwork,
   isTouchViewport,
@@ -19,8 +20,8 @@ import {
 } from '@/utils/deviceCapabilities';
 
 const HERO_VIDEO = {
-  desktopSrc: '/videos/diwali-skyz-cinematic.mp4',
-  mobileSrc: '/videos/diwali-skyz-cinematic-mobile.mp4',
+  desktopHlsSrc: '/videos/hls/diwali-skyz-cinematic/index.m3u8',
+  mobileHlsSrc: '/videos/hls/diwali-skyz-cinematic-mobile/index.m3u8',
   poster: '/images/hero-twins-day.webp',
   alt: 'DIWALI SKYZ Twin Towers at Vaishnodevi Circle, Ahmedabad',
 };
@@ -48,7 +49,7 @@ const Hero = ({ onOpenBrochure, onOpenOfferVideo }) => {
   const [envFlags, setEnvFlags] = useState({
     disableParallax: false,
     enableBackgroundVideo: false,
-    heroVideoSrc: HERO_VIDEO.desktopSrc,
+    heroHlsSrc: HERO_VIDEO.desktopHlsSrc,
   });
 
   useEffect(() => {
@@ -59,13 +60,17 @@ const Hero = ({ onOpenBrochure, onOpenOfferVideo }) => {
       setEnvFlags({
         disableParallax: Boolean(reducedMotion || touchOrSmall || constrained),
         enableBackgroundVideo: !reducedMotion && !constrained,
-        heroVideoSrc: touchOrSmall ? HERO_VIDEO.mobileSrc : HERO_VIDEO.desktopSrc,
+        heroHlsSrc: touchOrSmall ? HERO_VIDEO.mobileHlsSrc : HERO_VIDEO.desktopHlsSrc,
       });
     });
     return () => cancelAnimationFrame(rafId);
   }, []);
 
-  const { disableParallax, enableBackgroundVideo, heroVideoSrc } = envFlags;
+  const { disableParallax, enableBackgroundVideo, heroHlsSrc } = envFlags;
+
+  useHlsVideo(videoRef, heroHlsSrc, '', {
+    enabled: enableBackgroundVideo,
+  });
 
   const { scrollYProgress } = useScroll({
     target: sectionRef,
@@ -125,7 +130,7 @@ const Hero = ({ onOpenBrochure, onOpenOfferVideo }) => {
       observer?.disconnect();
       document.removeEventListener('visibilitychange', syncPlayback);
     };
-  }, [enableBackgroundVideo, heroVideoSrc]);
+  }, [enableBackgroundVideo, heroHlsSrc]);
 
   const handleVideoEnded = (e) => {
     const videoEl = e.currentTarget;
@@ -161,7 +166,6 @@ const Hero = ({ onOpenBrochure, onOpenOfferVideo }) => {
           {enableBackgroundVideo && (
             <video
               ref={videoRef}
-              src={heroVideoSrc}
               poster={HERO_VIDEO.poster}
               autoPlay
               muted

@@ -458,19 +458,19 @@ export default function SiteVisitSection({ onShowToast, headingAs = 'h2' }) {
                     )}
                   </AnimatePresence>
 
-                  <p className="text-[11px] sm:text-xs text-[#646b86] leading-relaxed pt-1">
+                  <p className="text-xs text-[#2c3048] leading-relaxed pt-1">
                     By clicking <span className="font-semibold text-[#181a2f]">Confirm Site Visit</span> or{' '}
                     <span className="font-semibold text-[#181a2f]">Send via WhatsApp</span>, you agree to the DIWALI SKYZ{' '}
                     <Link
                       href="/terms-and-conditions"
-                      className="text-[#22233b] font-semibold underline decoration-[#c49a52]/70 underline-offset-2 hover:text-[#c49a52] transition-colors"
+                      className="text-[#9e7839] font-semibold underline decoration-[#c49a52] underline-offset-2 hover:text-[#22233b] transition-colors"
                     >
                       Terms &amp; Conditions
                     </Link>{' '}
                     and{' '}
                     <Link
                       href="/privacy-policy"
-                      className="text-[#22233b] font-semibold underline decoration-[#c49a52]/70 underline-offset-2 hover:text-[#c49a52] transition-colors"
+                      className="text-[#9e7839] font-semibold underline decoration-[#c49a52] underline-offset-2 hover:text-[#22233b] transition-colors"
                     >
                       Privacy Policy
                     </Link>

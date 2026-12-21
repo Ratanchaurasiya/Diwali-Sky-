@@ -437,12 +437,12 @@ export default function BrochureModal({
                 )}
               </AnimatePresence>
 
-              <p className="text-[11px] text-[#646982] leading-relaxed">
+              <p className="text-xs text-[#2c3048] leading-relaxed">
                 By clicking <span className="font-semibold text-[#181a2f]">Submit &amp; Unlock Brochure</span>, you agree to the DIWALI SKYZ{' '}
                 <Link
                   href="/terms-and-conditions"
                   onClick={onClose}
-                  className="text-[#22233b] font-semibold underline decoration-[#c49a52]/70 underline-offset-2 hover:text-[#c49a52] transition-colors"
+                  className="text-[#9e7839] font-semibold underline decoration-[#c49a52] underline-offset-2 hover:text-[#22233b] transition-colors"
                 >
                   Terms &amp; Conditions
                 </Link>{' '}
@@ -450,7 +450,7 @@ export default function BrochureModal({
                 <Link
                   href="/privacy-policy"
                   onClick={onClose}
-                  className="text-[#22233b] font-semibold underline decoration-[#c49a52]/70 underline-offset-2 hover:text-[#c49a52] transition-colors"
+                  className="text-[#9e7839] font-semibold underline decoration-[#c49a52] underline-offset-2 hover:text-[#22233b] transition-colors"
                 >
                   Privacy Policy
                 </Link>

@@ -163,7 +163,7 @@ export function createMySQLStorage(config, { poolOverride = null, schemaSqlPath 
   let flushing = false;
 
   const resolvedSchemaPath =
-    schemaSqlPath || path.join(process.cwd(), 'backend', 'schema.sql');
+   schemaSqlPath || path.join(import.meta.dirname, 'schema.sql');
 
   async function runSchemaMigration() {
     if (config.mysql.autoMigrateSchema && fs.existsSync(resolvedSchemaPath)) {
@@ -394,7 +394,7 @@ export function createMySQLStorage(config, { poolOverride = null, schemaSqlPath 
           inquiryType,
           visitDate,
           rating,
-          notes: String(input.notes || '').trim(),
+          notes: String(input.notes || input.message || '').trim().slice(0, 1000),
           sourceDomain,
           sourcePage,
           createdAt: nowIso,

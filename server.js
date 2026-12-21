@@ -80,7 +80,41 @@ const BASE_SECURITY_HEADERS = {
 
 const HTML_CSP =
   "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob:; frame-src 'self' https://www.google.com https://maps.google.com https://drive.google.com https://*.google.com; connect-src 'self' https://projects.advaityaprojects.com https://www.google-analytics.com https://region1.google-analytics.com; object-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+const API_CORS_ALLOW_METHODS = 'GET, POST, OPTIONS';
+const API_CORS_ALLOW_HEADERS =
+  'Content-Type, Accept, Authorization, X-Project-Key, X-API-Key, X-Admin-Token, Idempotency-Key';
+const LOCALHOST_ORIGIN_REGEX = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i;
 
+function buildAllowedOrigins(config) {
+  const allowed = new Set();
+  const addOrigin = (raw) => {
+    if (!raw) return;
+    try {
+      const url = new URL(raw);
+      allowed.add(url.origin.toLowerCase());
+    } catch {
+      // Ignore malformed origin entries
+    }
+  };
+
+  if (config.liveSiteUrl) {
+    addOrigin(config.liveSiteUrl);
+    try {
+      const parsed = new URL(config.liveSiteUrl);
+      const altHost = parsed.hostname.startsWith('www.')
+        ? parsed.hostname.slice(4)
+        : `www.${parsed.hostname}`;
+      addOrigin(`${parsed.protocol}//${altHost}${parsed.port ? `:${parsed.port}` : ''}`);
+    } catch {
+      // Ignore malformed liveSiteUrl
+    }
+  }
+
+  for (const extra of config.corsAllowedOrigins || []) {
+    addOrigin(extra);
+  }
+  return allowed;
+}
 function getClientIp(req) {
   const fwd = String(req.headers['x-forwarded-for'] || '')
     .split(',')[0]
@@ -245,6 +279,27 @@ export function createAppServer({
   const staticRoot = resolveStaticRoot(rootDir, config.staticDir);
 
   const leadRateBuckets = new Map();
+  const allowedCorsOrigins = buildAllowedOrigins(config);
+
+  function isAllowedCorsOrigin(origin) {
+    if (!origin) return false;
+    const normalized = String(origin).trim().replace(/\/+$/, '').toLowerCase();
+    if (allowedCorsOrigins.has(normalized)) return true;
+    if (!config.strictLocalAuth && LOCALHOST_ORIGIN_REGEX.test(normalized)) {
+      return true;
+    }
+    return false;
+  }
+
+  function applyApiCorsHeaders(req, res) {
+    const origin = String(req.headers.origin || '').trim();
+    if (!origin || !isAllowedCorsOrigin(origin)) return false;
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Methods', API_CORS_ALLOW_METHODS);
+    res.setHeader('Access-Control-Allow-Headers', API_CORS_ALLOW_HEADERS);
+    res.setHeader('Vary', 'Origin');
+    return true;
+  }
   const authFailBuckets = new Map();
   const idempotencyCache = new Map();
 

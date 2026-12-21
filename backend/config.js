@@ -76,6 +76,10 @@ export function getAppConfig(env = process.env) {
     port: toPositiveInt(env.PORT, 3001, { min: 0, max: 65535 }),
     staticDir: String(env.STATIC_DIR || 'out').trim(),
     strictLocalAuth: String(env.STRICT_LOCAL_AUTH || 'false').toLowerCase() === 'true',
+    corsAllowedOrigins: String(env.CORS_ALLOWED_ORIGINS || '')
+      .split(',')
+      .map((origin) => origin.trim().replace(/\/+$/, ''))
+      .filter(Boolean),
     adminApiToken: String(env.ADMIN_API_TOKEN || '').trim(),
     masterApiToken: String(env.MASTER_API_TOKEN || '').trim(),
     portalApiToken: String(env.PORTAL_API_TOKEN || '').trim(),

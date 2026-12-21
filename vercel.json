@@ -19,7 +19,7 @@
       ]
     },
     {
-      "source": "/((?!_next/|images/|videos/|fonts/|documents/|favicon\\.svg|logo\\.webp|logo-light\\.webp|advaitya-logo\\.webp|advaitya-logo-light\\.webp|robots\\.txt|sitemap\\.xml).*)",
+      "source": "/((?!_next/|images/|videos/|fonts/|documents/|favicon\\.ico|favicon\\.svg|favicon-48x48\\.png|favicon-96x96\\.png|icon-192x192\\.png|apple-touch-icon\\.png|logo\\.webp|logo-light\\.webp|advaitya-logo\\.webp|advaitya-logo-light\\.webp|robots\\.txt|sitemap\\.xml).*)",
       "headers": [
         {
           "key": "Content-Security-Policy",
@@ -52,7 +52,7 @@
       ]
     },
     {
-      "source": "/(favicon\\.svg|logo\\.webp|logo-light\\.webp|advaitya-logo\\.webp|advaitya-logo-light\\.webp)",
+      "source": "/(favicon\\.ico|favicon\\.svg|favicon-48x48\\.png|favicon-96x96\\.png|icon-192x192\\.png|apple-touch-icon\\.png|logo\\.webp|logo-light\\.webp|advaitya-logo\\.webp|advaitya-logo-light\\.webp)",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=604800, stale-while-revalidate=86400" }
       ]

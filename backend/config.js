@@ -40,6 +40,28 @@ function toPositiveInt(raw, fallback, { min = 1, max = Number.MAX_SAFE_INTEGER }
   return Math.min(max, Math.max(min, parsed));
 }
 
+const PLACEHOLDER_SECRET_REGEX = /^(change[-_]?me|replace[-_]?me|your[-_]?secret|example|test[-_]?placeholder)/i;
+
+export function isPlaceholderSecret(value) {
+  const trimmed = String(value || '').trim();
+  if (!trimmed) return false;
+  return PLACEHOLDER_SECRET_REGEX.test(trimmed);
+}
+
+function sanitizeSecretToken(raw, name, { strict = true } = {}) {
+  const value = String(raw || '').trim();
+  if (!value) return '';
+  if (isPlaceholderSecret(value)) {
+    console.warn(`[security] Ignoring placeholder secret configured in ${name}.`);
+    return '';
+  }
+  if (strict && value.length < 16) {
+    console.warn(`[security] Ignoring weak secret (<16 chars) configured in ${name}.`);
+    return '';
+  }
+  return value;
+}
+
 export function getAppConfig(env = process.env) {
   const projectKey = String(
     env.PROJECT_KEY || env.NEXT_PUBLIC_PROJECT_KEY || 'diwali-skyz'
@@ -72,20 +94,33 @@ export function getAppConfig(env = process.env) {
     )
       .trim()
       .replace(/\/+$/, ''),
-    host: String(env.HOST || '0.0.0.0').trim(),
+    host: String(env.HOST || '127.0.0.1').trim(),
     port: toPositiveInt(env.PORT, 3001, { min: 0, max: 65535 }),
     staticDir: String(env.STATIC_DIR || 'out').trim(),
-    strictLocalAuth: String(env.STRICT_LOCAL_AUTH || 'false').toLowerCase() === 'true',
+    strictLocalAuth: String(env.STRICT_LOCAL_AUTH ?? 'true').toLowerCase() !== 'false',
+    trustedProxyIps: String(env.TRUSTED_PROXY_IPS || '127.0.0.1,::1,::ffff:127.0.0.1')
+      .split(',')
+      .map((ip) => ip.trim())
+      .filter(Boolean),
+    allowQueryTokenAuth: String(env.ALLOW_QUERY_TOKEN_AUTH || 'false').toLowerCase() === 'true',
     corsAllowedOrigins: String(env.CORS_ALLOWED_ORIGINS || '')
       .split(',')
       .map((origin) => origin.trim().replace(/\/+$/, ''))
       .filter(Boolean),
-    adminApiToken: String(env.ADMIN_API_TOKEN || '').trim(),
-    masterApiToken: String(env.MASTER_API_TOKEN || '').trim(),
-    portalApiToken: String(env.PORTAL_API_TOKEN || '').trim(),
+    adminApiToken: sanitizeSecretToken(env.ADMIN_API_TOKEN, 'ADMIN_API_TOKEN', {
+      strict: String(env.STRICT_LOCAL_AUTH ?? 'true').toLowerCase() !== 'false',
+    }),
+    masterApiToken: sanitizeSecretToken(env.MASTER_API_TOKEN, 'MASTER_API_TOKEN', {
+      strict: String(env.STRICT_LOCAL_AUTH ?? 'true').toLowerCase() !== 'false',
+    }),
+    portalApiToken: sanitizeSecretToken(env.PORTAL_API_TOKEN, 'PORTAL_API_TOKEN', {
+      strict: String(env.STRICT_LOCAL_AUTH ?? 'true').toLowerCase() !== 'false',
+    }),
     portalResponseFormat: String(env.PORTAL_RESPONSE_FORMAT || 'object').trim().toLowerCase(),
-    housingSecretKey: String(env.HOUSING_SECRET_KEY || '').trim(),
-    hmacMaxAgeSeconds: toPositiveInt(env.HMAC_MAX_AGE_SECONDS, 300, { min: 0, max: 86400 }),
+    housingSecretKey: sanitizeSecretToken(env.HOUSING_SECRET_KEY, 'HOUSING_SECRET_KEY', {
+      strict: String(env.STRICT_LOCAL_AUTH ?? 'true').toLowerCase() !== 'false',
+    }),
+    hmacMaxAgeSeconds: toPositiveInt(env.HMAC_MAX_AGE_SECONDS, 300, { min: 30, max: 3600 }),
     erpApiUrl: String(env.ERP_API_URL || '').trim(),
     erpProvider: String(env.ERP_PROVIDER || 'custom').trim().toLowerCase(),
     erpAuthType: String(env.ERP_AUTH_TYPE || 'bearer').trim().toLowerCase(),

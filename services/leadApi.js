@@ -73,6 +73,7 @@ const OPTIONAL_FIELDS = [
   'inquiryType',
   'visitDate',
   'rating',
+  'notes',
   'sourcePage',
 ];
 

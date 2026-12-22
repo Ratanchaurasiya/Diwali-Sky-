@@ -5,7 +5,15 @@ import mysql from 'mysql2/promise';
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
 const PULL_LOG_KEEP_LIMIT = 500;
+const PULL_LOG_QUEUE_MAX = 200;
 const DEDUPE_WINDOW_MS = 15_000;
+
+function cleanInputText(value, maxLen) {
+  return String(value || '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .trim()
+    .slice(0, maxLen);
+}
 
 export class DatabaseUnavailableError extends Error {
   constructor(message = 'Database service is temporarily unavailable.', cause = null) {
@@ -105,10 +113,17 @@ function buildPoolOptions(config) {
       sslConfig.ca = fs.readFileSync(m.sslCaPath, 'utf8');
     }
     options.ssl = sslConfig;
-  } else if (m.serverPublicKeyPath && fs.existsSync(m.serverPublicKeyPath)) {
-    options.rsaPublicKey = fs.readFileSync(m.serverPublicKeyPath, 'utf8');
-  } else if (LOOPBACK_HOSTS.has(conn.host) || m.allowPublicKeyRetrieval) {
-    options.allowPublicKeyRetrieval = true;
+  } else {
+    if (!LOOPBACK_HOSTS.has(conn.host)) {
+      console.warn(
+        `[security] Connecting to non-loopback MySQL host "${conn.host}" without TLS (MYSQL_SSL=false). Enable MYSQL_SSL=true in production.`
+      );
+    }
+    if (m.serverPublicKeyPath && fs.existsSync(m.serverPublicKeyPath)) {
+      options.rsaPublicKey = fs.readFileSync(m.serverPublicKeyPath, 'utf8');
+    } else if (LOOPBACK_HOSTS.has(conn.host) || m.allowPublicKeyRetrieval) {
+      options.allowPublicKeyRetrieval = true;
+    }
   }
 
   return { options, conn };
@@ -163,7 +178,7 @@ export function createMySQLStorage(config, { poolOverride = null, schemaSqlPath 
   let flushing = false;
 
   const resolvedSchemaPath =
-   schemaSqlPath || path.join(import.meta.dirname, 'schema.sql');
+    schemaSqlPath || path.join(import.meta.dirname, 'schema.sql');
 
   async function runSchemaMigration() {
     if (config.mysql.autoMigrateSchema && fs.existsSync(resolvedSchemaPath)) {
@@ -356,19 +371,20 @@ export function createMySQLStorage(config, { poolOverride = null, schemaSqlPath 
         };
       }
 
-      const fullName = String(input.fullName || '').trim().slice(0, 120);
-      const phone = String(input.phone || '').trim().slice(0, 32);
-      const email = String(input.email || '').trim().slice(0, 160);
-      const minBudget = String(input.minBudget || '').trim().slice(0, 32);
-      const maxBudget = String(input.maxBudget || '').trim().slice(0, 32);
-      const possessionStatus = String(input.possessionStatus || '').trim().slice(0, 80);
-      const localityPreferences = String(input.localityPreferences || '').trim().slice(0, 160);
-      const minFloor = String(input.minFloor || '').trim().slice(0, 16);
-      const maxFloor = String(input.maxFloor || '').trim().slice(0, 16);
-      const preferredFloor = String(input.preferredFloor || '').trim().slice(0, 80);
-      const inquiryType = String(input.inquiryType || 'New Booking Inquiry').trim().slice(0, 100);
-      const visitDate = String(input.visitDate || '').trim().slice(0, 32);
-      const rating = String(input.rating || '').trim().slice(0, 80);
+      const fullName = cleanInputText(input.fullName, 120);
+      const phone = cleanInputText(input.phone, 32);
+      const email = cleanInputText(input.email, 160);
+      const minBudget = cleanInputText(input.minBudget, 32);
+      const maxBudget = cleanInputText(input.maxBudget, 32);
+      const possessionStatus = cleanInputText(input.possessionStatus, 80);
+      const localityPreferences = cleanInputText(input.localityPreferences, 160);
+      const minFloor = cleanInputText(input.minFloor, 16);
+      const maxFloor = cleanInputText(input.maxFloor, 16);
+      const preferredFloor = cleanInputText(input.preferredFloor, 80);
+      const inquiryType = cleanInputText(input.inquiryType || 'New Booking Inquiry', 100);
+      const visitDate = cleanInputText(input.visitDate, 32);
+      const rating = cleanInputText(input.rating, 80);
+      const notes = cleanInputText(input.notes || input.message, 1000);
 
       for (let attempt = 0; attempt < 5; attempt += 1) {
         const hexBytes = attempt === 0 ? 2 : 3;
@@ -394,7 +410,7 @@ export function createMySQLStorage(config, { poolOverride = null, schemaSqlPath 
           inquiryType,
           visitDate,
           rating,
-          notes: String(input.notes || input.message || '').trim().slice(0, 1000),
+          notes,
           sourceDomain,
           sourcePage,
           createdAt: nowIso,
@@ -712,6 +728,9 @@ export function createMySQLStorage(config, { poolOverride = null, schemaSqlPath 
   }
 
   function recordPullLog(entry) {
+    if (pullLogQueue.length >= PULL_LOG_QUEUE_MAX) {
+      pullLogQueue.shift();
+    }
     pullLogQueue.push({
       timestamp: new Date().toISOString(),
       projectKey: config.projectKey,

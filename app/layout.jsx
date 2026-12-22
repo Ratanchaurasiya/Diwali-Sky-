@@ -162,7 +162,9 @@ export default function RootLayout({ children }) {
       <body className="bg-[#f3f5fa] text-[#181a2f] font-sans antialiased selection:bg-[#22233b] selection:text-white overflow-x-hidden min-h-screen">
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(SITE_STRUCTURED_DATA) }}
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(SITE_STRUCTURED_DATA).replace(/</g, '\\u003c'),
+          }}
         />
         {GA_MEASUREMENT_ID && (
           <>

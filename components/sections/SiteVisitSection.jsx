@@ -154,6 +154,7 @@ export default function SiteVisitSection({ onShowToast, headingAs = 'h2' }) {
         configuration: formData.unitPreference,
         visitDate: formData.visitDate,
         inquiryType: 'Site Visit Request',
+        notes: trimmedMessage,
         sourcePage: typeof window !== 'undefined' ? window.location.pathname : '/',
       });
 

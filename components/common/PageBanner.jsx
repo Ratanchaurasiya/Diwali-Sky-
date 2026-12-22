@@ -40,7 +40,9 @@ export default function PageBanner({
     <section className="relative pt-28 sm:pt-36 pb-14 sm:pb-16 bg-[#16182c] text-[#f3f5fa] border-b border-[#2d3052] overflow-hidden">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(breadcrumbJsonLd).replace(/</g, '\\u003c'),
+        }}
       />
       <div
         className="pointer-events-none absolute inset-0 opacity-30"

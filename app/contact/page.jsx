@@ -27,7 +27,9 @@ export default function ContactPage() {
     <div>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(FAQ_PAGE_JSON_LD) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(FAQ_PAGE_JSON_LD).replace(/</g, '\\u003c'),
+        }}
       />
       <PageBanner
         eyebrow="PRIVATE SITE VISIT & ENQUIRIES"

@@ -1,7 +1,7 @@
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { pipeline } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
 import { getAppConfig, loadEnvFile } from './backend/config.js';
@@ -9,11 +9,14 @@ import { createErpConnector, timingSafeEqualStr } from './backend/erp-connector.
 import { DatabaseUnavailableError, createMySQLStorage } from './backend/storage-mysql.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const MAX_BODY_BYTES = 1024 * 1024; // 1 MB
+const MAX_BODY_BYTES = 32 * 1024; // 32 KB
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const RATE_LIMIT_MAX_LEADS = 20;
 const AUTH_LOCKOUT_MAX_FAILS = 30;
+const AUTH_FAIL_DB_LOG_CAP = 5;
 const IDEMPOTENCY_TTL_MS = 15 * 60 * 1000;
+const MAX_MAP_ENTRIES = 10_000;
+const IDEMPOTENCY_KEY_REGEX = /^[A-Za-z0-9._:-]{1,128}$/;
 const LOOPBACK_IPS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 const BLOCKED_PREFIXES = [
@@ -81,12 +84,12 @@ const BASE_SECURITY_HEADERS = {
 };
 
 const HTML_CSP =
-  "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob:; frame-src 'self' https://www.google.com https://maps.google.com https://drive.google.com https://*.google.com; connect-src 'self' https://projects.advaityaprojects.com https://www.google-analytics.com https://region1.google-analytics.com; object-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+  "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob:; frame-src 'self' https://www.google.com https://maps.google.com https://drive.google.com https://*.google.com; connect-src 'self' https://projects.advaityaprojects.com https://www.google-analytics.com https://region1.google-analytics.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+
 const API_CORS_ALLOW_METHODS = 'GET, POST, OPTIONS';
 const API_CORS_ALLOW_HEADERS =
   'Content-Type, Accept, Authorization, X-Project-Key, X-API-Key, X-Admin-Token, Idempotency-Key';
 const LOCALHOST_ORIGIN_REGEX = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i;
-
 function buildAllowedOrigins(config) {
   const allowed = new Set();
   const addOrigin = (raw) => {
@@ -117,11 +120,94 @@ function buildAllowedOrigins(config) {
   }
   return allowed;
 }
-function getClientIp(req) {
-  const fwd = String(req.headers['x-forwarded-for'] || '')
-    .split(',')[0]
-    .trim();
-  return fwd || req.socket?.remoteAddress || '0.0.0.0';
+
+function normalizeIp(raw) {
+  const ip = String(raw || '').trim();
+  if (!ip) return '';
+  return ip.startsWith('::ffff:') ? ip.slice(7) : ip;
+}
+
+function getClientIp(req, trustedProxySet) {
+  const socketIp = String(req.socket?.remoteAddress || '0.0.0.0').trim();
+  const normalizedSocket = normalizeIp(socketIp);
+  const isTrustedProxy =
+    trustedProxySet.has(socketIp) || trustedProxySet.has(normalizedSocket);
+
+  if (isTrustedProxy) {
+    const realIp = String(req.headers['x-real-ip'] || '').trim();
+    if (realIp) return normalizeIp(realIp);
+
+    const xff = String(req.headers['x-forwarded-for'] || '').trim();
+    if (xff) {
+      const chain = xff
+        .split(',')
+        .map((part) => normalizeIp(part))
+        .filter(Boolean);
+      // Walk from rightmost entry to prevent leftmost header spoofing
+      for (let i = chain.length - 1; i >= 0; i -= 1) {
+        if (!trustedProxySet.has(chain[i])) {
+          return chain[i];
+        }
+      }
+      if (chain.length > 0) return chain[chain.length - 1];
+    }
+  }
+
+  return normalizedSocket || '0.0.0.0';
+}
+
+function parseByteRange(rangeHeader, fileSize) {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(String(rangeHeader || '').trim());
+  if (!match) return null;
+  const [, startStr, endStr] = match;
+  if (!startStr && !endStr) return null;
+
+  let start;
+  let end;
+  if (!startStr) {
+    const suffixLen = Number.parseInt(endStr, 10);
+    if (!Number.isSafeInteger(suffixLen) || suffixLen <= 0) return null;
+    start = Math.max(0, fileSize - suffixLen);
+    end = fileSize - 1;
+  } else {
+    start = Number.parseInt(startStr, 10);
+    end = endStr ? Number.parseInt(endStr, 10) : fileSize - 1;
+  }
+
+  if (
+    !Number.isSafeInteger(start) ||
+    !Number.isSafeInteger(end) ||
+    start < 0 ||
+    start >= fileSize ||
+    end < start
+  ) {
+    return null;
+  }
+
+  return { start, end: Math.min(fileSize - 1, end) };
+}
+
+function streamFileSafely(filePath, res, { start, end, encoding = null } = {}) {
+  const readOpts =
+    typeof start === 'number' && typeof end === 'number' ? { start, end } : undefined;
+  const source = fs.createReadStream(filePath, readOpts);
+  const streams = [source];
+
+  if (encoding === 'br') {
+    streams.push(zlib.createBrotliCompress());
+  } else if (encoding === 'gzip') {
+    streams.push(zlib.createGzip());
+  }
+  streams.push(res);
+
+  pipeline(streams, (err) => {
+    if (!err) return;
+    if (!res.headersSent) {
+      sendJson(res, 500, { success: false, error: 'Failed to read static resource.' });
+    } else if (!res.destroyed) {
+      res.destroy();
+    }
+  });
 }
 
 function sendJson(res, statusCode, data, extraHeaders = {}) {
@@ -138,6 +224,15 @@ function sendJson(res, statusCode, data, extraHeaders = {}) {
 
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
+    const contentLength = Number.parseInt(String(req.headers['content-length'] || ''), 10);
+    if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
+      req.resume();
+      const err = new Error('Payload too large.');
+      err.statusCode = 413;
+      reject(err);
+      return;
+    }
+
     const chunks = [];
     let total = 0;
     let settled = false;
@@ -147,10 +242,10 @@ function readJsonBody(req) {
       total += chunk.length;
       if (total > MAX_BODY_BYTES) {
         settled = true;
+        chunks.length = 0;
         const err = new Error('Payload too large.');
         err.statusCode = 413;
         reject(err);
-        req.destroy();
         return;
       }
       chunks.push(chunk);
@@ -165,7 +260,14 @@ function readJsonBody(req) {
         return;
       }
       try {
-        resolve(JSON.parse(raw));
+        const parsed = JSON.parse(raw);
+        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+          const err = new Error('JSON payload must be an object.');
+          err.statusCode = 400;
+          reject(err);
+          return;
+        }
+        resolve(parsed);
       } catch {
         const err = new Error('Invalid JSON payload.');
         err.statusCode = 400;
@@ -279,9 +381,13 @@ export function createAppServer({
   const storage = providedStorage || createMySQLStorage(config);
   const erp = providedErp || createErpConnector(config, storage);
   const staticRoot = resolveStaticRoot(rootDir, config.staticDir);
-
-  const leadRateBuckets = new Map();
   const allowedCorsOrigins = buildAllowedOrigins(config);
+  const trustedProxySet = new Set(
+    (config.trustedProxyIps || ['127.0.0.1', '::1', '::ffff:127.0.0.1']).flatMap((ip) => [
+      ip,
+      normalizeIp(ip),
+    ])
+  );
 
   function isAllowedCorsOrigin(origin) {
     if (!origin) return false;
@@ -302,15 +408,22 @@ export function createAppServer({
     res.setHeader('Vary', 'Origin');
     return true;
   }
+
+  const leadRateBuckets = new Map();
   const authFailBuckets = new Map();
   const idempotencyCache = new Map();
 
-  function pruneMap(map, windowMs) {
+  function pruneMap(map, windowMs, maxEntries = MAX_MAP_ENTRIES) {
     const cutoff = Date.now() - windowMs;
     for (const [k, v] of map.entries()) {
       if ((v.windowStart || v.createdAt || 0) < cutoff) {
         map.delete(k);
       }
+    }
+    while (map.size >= maxEntries) {
+      const oldestKey = map.keys().next().value;
+      if (oldestKey === undefined) break;
+      map.delete(oldestKey);
     }
   }
 
@@ -318,8 +431,10 @@ export function createAppServer({
     const now = Date.now();
     const entry = leadRateBuckets.get(ip);
     if (!entry || now - entry.windowStart > RATE_LIMIT_WINDOW_MS) {
+      if (leadRateBuckets.size >= MAX_MAP_ENTRIES) {
+        pruneMap(leadRateBuckets, RATE_LIMIT_WINDOW_MS);
+      }
       leadRateBuckets.set(ip, { count: 1, windowStart: now });
-      if (leadRateBuckets.size > 2000) pruneMap(leadRateBuckets, RATE_LIMIT_WINDOW_MS);
       return false;
     }
     entry.count += 1;
@@ -339,14 +454,17 @@ export function createAppServer({
     const now = Date.now();
     const entry = authFailBuckets.get(ip);
     if (!entry || now - entry.windowStart > RATE_LIMIT_WINDOW_MS) {
+      if (authFailBuckets.size >= MAX_MAP_ENTRIES) {
+        pruneMap(authFailBuckets, RATE_LIMIT_WINDOW_MS);
+      }
       authFailBuckets.set(ip, { count: 1, windowStart: now });
-      if (authFailBuckets.size > 2000) pruneMap(authFailBuckets, RATE_LIMIT_WINDOW_MS);
-      return;
+      return 1;
     }
     entry.count += 1;
+    return entry.count;
   }
 
-  function extractAdminToken(req, query) {
+  function extractAdminToken(req) {
     const authHeader = String(req.headers.authorization || '').trim();
     if (authHeader.toLowerCase().startsWith('bearer ')) {
       return authHeader.slice(7).trim();
@@ -354,21 +472,25 @@ export function createAppServer({
     return String(
       req.headers['x-admin-token'] ||
         req.headers['x-api-key'] ||
-        query.token ||
-        query.api_token ||
         ''
     ).trim();
   }
 
-  function authorizeAdmin(req, query, { requireMaster = false } = {}) {
-    const ip = getClientIp(req);
-    const token = extractAdminToken(req, query);
+  function isDirectLoopbackDevRequest(req) {
+    if (config.strictLocalAuth) return false;
+    if (req.headers['x-forwarded-for'] || req.headers['x-real-ip']) return false;
+    const socketIp = String(req.socket?.remoteAddress || '').trim();
+    return LOOPBACK_IPS.has(socketIp);
+  }
+
+  function authorizeAdmin(req, { requireMaster = false } = {}) {
+    const token = extractAdminToken(req);
 
     if (requireMaster) {
       if (config.masterApiToken && token && timingSafeEqualStr(token, config.masterApiToken)) {
         return { ok: true, mode: 'master_token' };
       }
-      if (!config.strictLocalAuth && LOOPBACK_IPS.has(ip) && !config.masterApiToken) {
+      if (!config.masterApiToken && isDirectLoopbackDevRequest(req)) {
         return { ok: true, mode: 'loopback_dev' };
       }
       return { ok: false };
@@ -380,14 +502,14 @@ export function createAppServer({
     if (config.adminApiToken && token && timingSafeEqualStr(token, config.adminApiToken)) {
       return { ok: true, mode: 'admin_token' };
     }
-    if (!config.strictLocalAuth && LOOPBACK_IPS.has(ip)) {
+    if (!config.adminApiToken && !config.masterApiToken && isDirectLoopbackDevRequest(req)) {
       return { ok: true, mode: 'loopback_dev' };
     }
     return { ok: false };
   }
 
   function serveStaticFile(req, res, pathname, search = '') {
-    if (isBlockedStaticPath(pathname)) {
+    if (pathname.includes('\\') || pathname.includes('\0') || isBlockedStaticPath(pathname)) {
       sendJson(res, 404, { success: false, error: 'Not found' });
       return;
     }
@@ -401,8 +523,13 @@ export function createAppServer({
       return;
     }
 
-    if (pathname.length > 1 && pathname.endsWith('/')) {
-      const trimmedPath = pathname.replace(/\/+$/, '') || '/';
+    if (pathname.length > 1 && (pathname.endsWith('/') || pathname.startsWith('//'))) {
+      const normalizedSegment = pathname.replace(/^\/+/, '').replace(/\/+$/, '');
+      const trimmedPath = normalizedSegment ? `/${normalizedSegment}` : '/';
+      if (trimmedPath.startsWith('//') || trimmedPath.startsWith('/\\')) {
+        sendJson(res, 400, { success: false, error: 'Invalid path' });
+        return;
+      }
       res.writeHead(308, {
         ...BASE_SECURITY_HEADERS,
         Location: `${trimmedPath}${search}`,
@@ -444,11 +571,9 @@ export function createAppServer({
     if (VIDEO_EXTS.has(ext)) {
       headers['Accept-Ranges'] = 'bytes';
       const range = req.headers.range;
-      if (range && range.startsWith('bytes=')) {
-        const [startStr, endStr] = range.replace('bytes=', '').split('-');
-        const start = Number.parseInt(startStr, 10) || 0;
-        const end = endStr ? Math.min(stat.size - 1, Number.parseInt(endStr, 10)) : stat.size - 1;
-        if (start >= stat.size || start > end) {
+      if (range) {
+        const parsedRange = parseByteRange(range, stat.size);
+        if (!parsedRange) {
           res.writeHead(416, {
             ...headers,
             'Content-Range': `bytes */${stat.size}`,
@@ -456,6 +581,7 @@ export function createAppServer({
           res.end();
           return;
         }
+        const { start, end } = parsedRange;
         res.writeHead(206, {
           ...headers,
           'Content-Range': `bytes ${start}-${end}/${stat.size}`,
@@ -465,7 +591,7 @@ export function createAppServer({
           res.end();
           return;
         }
-        fs.createReadStream(filePath, { start, end }).pipe(res);
+        streamFileSafely(filePath, res, { start, end });
         return;
       }
 
@@ -475,7 +601,7 @@ export function createAppServer({
         res.end();
         return;
       }
-      fs.createReadStream(filePath).pipe(res);
+      streamFileSafely(filePath, res);
       return;
     }
 
@@ -490,7 +616,7 @@ export function createAppServer({
         res.end();
         return;
       }
-      fs.createReadStream(filePath).pipe(zlib.createBrotliCompress()).pipe(res);
+      streamFileSafely(filePath, res, { encoding: 'br' });
       return;
     }
 
@@ -502,7 +628,7 @@ export function createAppServer({
         res.end();
         return;
       }
-      fs.createReadStream(filePath).pipe(zlib.createGzip()).pipe(res);
+      streamFileSafely(filePath, res, { encoding: 'gzip' });
       return;
     }
 
@@ -512,11 +638,11 @@ export function createAppServer({
       res.end();
       return;
     }
-    fs.createReadStream(filePath).pipe(res);
+    streamFileSafely(filePath, res);
   }
 
   async function handleLeadSubmission(req, res, routeProjectKey = null) {
-    const ip = getClientIp(req);
+    const ip = getClientIp(req, trustedProxySet);
     if (isRateLimited(ip)) {
       sendJson(res, 429, {
         success: false,
@@ -529,7 +655,22 @@ export function createAppServer({
     try {
       body = await readJsonBody(req);
     } catch (err) {
-      sendJson(res, err.statusCode || 400, { success: false, error: err.message });
+      const statusCode = err.statusCode || 400;
+      sendJson(
+        res,
+        statusCode,
+        { success: false, error: err.message },
+        statusCode === 413 ? { Connection: 'close' } : {}
+      );
+      return;
+    }
+
+    // Silent honeypot sink for automated spam bots
+    if (body?.website || body?.companyUrl || body?._hp) {
+      sendJson(res, 201, {
+        success: true,
+        message: 'Thank you! Your inquiry is confirmed.',
+      });
       return;
     }
 
@@ -570,7 +711,8 @@ export function createAppServer({
       return;
     }
 
-    const idempotencyKey = String(req.headers['idempotency-key'] || '').trim();
+    const rawIdempotencyKey = String(req.headers['idempotency-key'] || '').trim();
+    const idempotencyKey = IDEMPOTENCY_KEY_REGEX.test(rawIdempotencyKey) ? rawIdempotencyKey : '';
     if (idempotencyKey) {
       const cached = idempotencyCache.get(`${config.projectKey}:${idempotencyKey}`);
       if (cached && Date.now() - cached.createdAt < IDEMPOTENCY_TTL_MS) {
@@ -579,13 +721,30 @@ export function createAppServer({
       }
     }
 
+    const requestOrigin = String(req.headers.origin || '').trim();
+    const trustedSourceDomain =
+      requestOrigin && isAllowedCorsOrigin(requestOrigin)
+        ? requestOrigin
+        : config.liveSiteUrl;
+
     const { deduplicated, lead } = await storage.createLead({
-      ...body,
       fullName,
       phone: phoneRaw,
       email,
-      sourceDomain:
-        String(body?.sourceDomain || req.headers.origin || config.liveSiteUrl || '').trim(),
+      minBudget: body?.minBudget,
+      maxBudget: body?.maxBudget,
+      configuration: body?.configuration,
+      possessionStatus: body?.possessionStatus,
+      localityPreferences: body?.localityPreferences,
+      minFloor: body?.minFloor,
+      maxFloor: body?.maxFloor,
+      preferredFloor: body?.preferredFloor,
+      inquiryType: body?.inquiryType,
+      visitDate: body?.visitDate,
+      rating: body?.rating,
+      notes: body?.notes ?? body?.message,
+      sourcePage: body?.sourcePage,
+      sourceDomain: trustedSourceDomain,
     });
 
     if (!deduplicated && config.erpApiUrl) {
@@ -602,19 +761,21 @@ export function createAppServer({
     };
 
     if (idempotencyKey) {
+      if (idempotencyCache.size >= MAX_MAP_ENTRIES) {
+        pruneMap(idempotencyCache, IDEMPOTENCY_TTL_MS);
+      }
       idempotencyCache.set(`${config.projectKey}:${idempotencyKey}`, {
         statusCode: 201,
         payload: responsePayload,
         createdAt: Date.now(),
       });
-      if (idempotencyCache.size > 1000) pruneMap(idempotencyCache, IDEMPOTENCY_TTL_MS);
     }
 
     sendJson(res, 201, responsePayload);
   }
 
   async function handlePortalPull(req, res, pathname, query, routeProjectKey = null) {
-    const ip = getClientIp(req);
+    const ip = getClientIp(req, trustedProxySet);
     if (isAuthLockedOut(ip)) {
       sendJson(res, 429, { success: false, error: 'Too many failed authentication attempts.' });
       return;
@@ -642,22 +803,32 @@ export function createAppServer({
     });
 
     if (!auth.ok) {
-      recordAuthFailure(ip);
-      storage.recordPullLog({
-        status: 401,
-        endpoint: pathname,
-        method: req.method,
-        authMode: auth.reason || 'unauthorized',
-        leadsReturned: 0,
-        clientIp: ip,
-        payload: { reason: auth.reason },
-      });
+      const failCount = recordAuthFailure(ip);
+      if (failCount <= AUTH_FAIL_DB_LOG_CAP) {
+        storage.recordPullLog({
+          status: 401,
+          endpoint: pathname,
+          method: req.method,
+          authMode: auth.reason || 'unauthorized',
+          leadsReturned: 0,
+          clientIp: ip,
+          payload: { reason: auth.reason },
+        });
+      }
       sendJson(res, 401, { success: false, error: 'Unauthorized' });
       return;
     }
 
     const startDate = query.start_date || body?.start_date || null;
     const endDate = query.end_date || body?.end_date || null;
+    if (startDate && !Number.isFinite(Date.parse(String(startDate)))) {
+      sendJson(res, 400, { success: false, error: 'Invalid start_date format.' });
+      return;
+    }
+    if (endDate && !Number.isFinite(Date.parse(String(endDate)))) {
+      sendJson(res, 400, { success: false, error: 'Invalid end_date format.' });
+      return;
+    }
     const limit = query.limit || body?.limit || 200;
 
     const leads = await storage.pullPortalLeads({ startDate, endDate, limit });
@@ -690,8 +861,15 @@ export function createAppServer({
 
   const server = http.createServer(async (req, res) => {
     try {
-      const reqUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-      const pathname = decodeURIComponent(reqUrl.pathname);
+      let reqUrl;
+      let pathname;
+      try {
+        reqUrl = new URL(req.url || '/', 'http://localhost');
+        pathname = decodeURIComponent(reqUrl.pathname);
+      } catch {
+        sendJson(res, 400, { success: false, error: 'Malformed request URL.' });
+        return;
+      }
       const query = Object.fromEntries(reqUrl.searchParams.entries());
 
       if (!pathname.startsWith('/api/')) {
@@ -703,10 +881,39 @@ export function createAppServer({
         return;
       }
 
-      // 1. Health Endpoint
+      applyApiCorsHeaders(req, res);
+
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204, {
+          ...BASE_SECURITY_HEADERS,
+          'Cache-Control': 'no-store',
+        });
+        res.end();
+        return;
+      }
+
+      // 1. Health Endpoint (public minimal liveness; detailed telemetry for authenticated admins only)
       if (pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD')) {
         const dbHealth = await storage.pingHealth();
         const statusCode = dbHealth.connected ? 200 : 503;
+        if (req.method === 'HEAD') {
+          res.writeHead(statusCode, {
+            ...BASE_SECURITY_HEADERS,
+            'Content-Type': 'application/json; charset=utf-8',
+          });
+          res.end();
+          return;
+        }
+
+        const adminAuth = authorizeAdmin(req);
+        if (!adminAuth.ok) {
+          sendJson(res, statusCode, {
+            status: dbHealth.connected ? 'ok' : 'degraded',
+            projectKey: config.projectKey,
+          });
+          return;
+        }
+
         const payload = {
           status: dbHealth.connected ? 'ok' : 'degraded',
           projectKey: config.projectKey,
@@ -728,14 +935,6 @@ export function createAppServer({
           openWebhookCircuits: erp.getOpenCircuits(),
           totalSavedLeads: dbHealth.totalSavedLeads,
         };
-        if (req.method === 'HEAD') {
-          res.writeHead(statusCode, {
-            ...BASE_SECURITY_HEADERS,
-            'Content-Type': 'application/json; charset=utf-8',
-          });
-          res.end();
-          return;
-        }
         sendJson(res, statusCode, payload);
         return;
       }
@@ -755,7 +954,7 @@ export function createAppServer({
         (pathname === '/api/leads' || projectLeadsMatch) &&
         req.method === 'GET'
       ) {
-        const ip = getClientIp(req);
+        const ip = getClientIp(req, trustedProxySet);
         if (isAuthLockedOut(ip)) {
           sendJson(res, 429, { success: false, error: 'Too many failed authentication attempts.' });
           return;
@@ -770,7 +969,7 @@ export function createAppServer({
         }
 
         const scopeAll = query.scope === 'all' && pathname === '/api/leads';
-        const auth = authorizeAdmin(req, query, { requireMaster: scopeAll });
+        const auth = authorizeAdmin(req, { requireMaster: scopeAll });
         if (!auth.ok) {
           recordAuthFailure(ip);
           sendJson(res, 401, { success: false, error: 'Unauthorized' });
@@ -812,12 +1011,12 @@ export function createAppServer({
       // 4. Manual ERP Webhook Retry (POST /api/leads/:leadId/retry-erp)
       const retryMatch = pathname.match(/^\/api\/leads\/([^/]+)\/retry-erp$/);
       if (retryMatch && req.method === 'POST') {
-        const ip = getClientIp(req);
+        const ip = getClientIp(req, trustedProxySet);
         if (isAuthLockedOut(ip)) {
           sendJson(res, 429, { success: false, error: 'Too many failed authentication attempts.' });
           return;
         }
-        const auth = authorizeAdmin(req, query);
+        const auth = authorizeAdmin(req);
         if (!auth.ok) {
           recordAuthFailure(ip);
           sendJson(res, 401, { success: false, error: 'Unauthorized' });
@@ -842,12 +1041,12 @@ export function createAppServer({
 
       // 5. Shared Projects Registry Summary (GET /api/projects)
       if (pathname === '/api/projects' && req.method === 'GET') {
-        const ip = getClientIp(req);
+        const ip = getClientIp(req, trustedProxySet);
         if (isAuthLockedOut(ip)) {
           sendJson(res, 429, { success: false, error: 'Too many failed authentication attempts.' });
           return;
         }
-        const auth = authorizeAdmin(req, query);
+        const auth = authorizeAdmin(req);
         if (!auth.ok) {
           recordAuthFailure(ip);
           sendJson(res, 401, { success: false, error: 'Unauthorized' });

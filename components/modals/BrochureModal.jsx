@@ -135,6 +135,7 @@ export default function BrochureModal({
       const trimmedEmail = formData.email.trim();
       const trimmedInterest = formData.interestedIn.trim();
       const trimmedBudget = formData.budget.trim();
+      const trimmedMessage = formData.message.trim();
       const { minBudget, maxBudget } = parseBudgetRange(trimmedBudget);
       const configuration = trimmedInterest
         ? trimmedInterest.includes('3 BHK')
@@ -150,6 +151,7 @@ export default function BrochureModal({
         maxBudget,
         configuration,
         inquiryType: 'Brochure Download',
+        notes: trimmedMessage,
         sourcePage: typeof window !== 'undefined' ? window.location.pathname : '/',
       });
 

@@ -37,6 +37,16 @@ function parseFloorNumber(value) {
   return Number.isFinite(num) ? num : null;
 }
 
+function sanitizeFormulaText(value) {
+  const str = String(value || '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim();
+  if (!str) return '';
+  // Neutralize spreadsheet formula injection characters when leads are exported to CSV/Excel
+  if (/^[=+\-@\t\r]/.test(str)) {
+    return `'${str}`;
+  }
+  return str;
+}
+
 function buildLeadNotes(lead, config) {
   const parts = [`Project: ${lead.projectName || config.projectName}`];
   if (lead.inquiryType) parts.push(`Inquiry: ${lead.inquiryType}`);
@@ -57,20 +67,20 @@ export function buildStandardWebhookPayload(lead, config) {
     project_id: lead.projectId || config.portalClientId,
     project: lead.projectName || config.projectName,
     project_location: config.projectLocation,
-    inquiry_type: lead.inquiryType || 'New Booking Inquiry',
-    full_name: lead.fullName,
+    inquiry_type: sanitizeFormulaText(lead.inquiryType || 'New Booking Inquiry'),
+    full_name: sanitizeFormulaText(lead.fullName),
     phone: lead.phone,
     email: lead.email || '',
     min_budget: parseBudgetNumber(lead.minBudget),
     max_budget: parseBudgetNumber(lead.maxBudget),
-    configuration: lead.configuration || config.defaultConfiguration,
-    possession_status: lead.possessionStatus || '',
-    locality_preferences: lead.localityPreferences || '',
+    configuration: sanitizeFormulaText(lead.configuration || config.defaultConfiguration),
+    possession_status: sanitizeFormulaText(lead.possessionStatus || ''),
+    locality_preferences: sanitizeFormulaText(lead.localityPreferences || ''),
     min_floor: parseFloorNumber(lead.minFloor),
     max_floor: parseFloorNumber(lead.maxFloor),
-    preferred_floor: lead.preferredFloor || '',
+    preferred_floor: sanitizeFormulaText(lead.preferredFloor || ''),
     preferred_visit_date: lead.visitDate || '',
-    feedback_rating: lead.rating || '',
+    feedback_rating: sanitizeFormulaText(lead.rating || ''),
     notes: buildLeadNotes(lead, config),
     source_domain: lead.sourceDomain || config.liveSiteUrl,
     source_page: lead.sourcePage || '/inquiry',
@@ -202,13 +212,22 @@ export function createErpConnector(config, storage, { fetchFn = globalThis.fetch
     }
   }
 
+  function sanitizeCircuitUrl(rawUrl) {
+    try {
+      const parsed = new URL(rawUrl);
+      return `${parsed.origin}${parsed.pathname}`;
+    } catch {
+      return 'configured-erp-endpoint';
+    }
+  }
+
   function getOpenCircuits() {
     const now = Date.now();
     const open = [];
     for (const [url, state] of circuits.entries()) {
       if (state.openUntilMs > now) {
         open.push({
-          url,
+          endpoint: sanitizeCircuitUrl(url),
           consecutiveFailures: state.consecutiveFailures,
           reopensAt: new Date(state.openUntilMs).toISOString(),
         });
@@ -394,12 +413,11 @@ export function createErpConnector(config, storage, { fetchFn = globalThis.fetch
       if (!timingSafeEqualStr(hmacId, config.portalClientId)) {
         return { ok: false, reason: 'client_id_mismatch' };
       }
-      if (config.hmacMaxAgeSeconds > 0) {
-        const tsNum = Number(currentTime);
-        const tsMs = tsNum < 1e12 ? tsNum * 1000 : tsNum;
-        if (!Number.isFinite(tsMs) || Math.abs(Date.now() - tsMs) > config.hmacMaxAgeSeconds * 1000) {
-          return { ok: false, reason: 'hmac_timestamp_expired' };
-        }
+      const maxAgeSeconds = Math.max(30, Number(config.hmacMaxAgeSeconds) || 300);
+      const tsNum = Number(currentTime);
+      const tsMs = tsNum < 1e12 ? tsNum * 1000 : tsNum;
+      if (!Number.isFinite(tsMs) || Math.abs(Date.now() - tsMs) > maxAgeSeconds * 1000) {
+        return { ok: false, reason: 'hmac_timestamp_expired' };
       }
       const expectedHex = crypto
         .createHmac('sha256', config.housingSecretKey)
@@ -440,19 +458,28 @@ export function createErpConnector(config, storage, { fetchFn = globalThis.fetch
       }
     }
 
-    // Mode 3: Query / body api_token / token / secret_key
-    const inlineToken = String(
-      query.api_token ||
-        query.token ||
-        query.secret_key ||
-        body?.api_token ||
+    // Mode 3: Body token (and query token only if explicitly opted in via ALLOW_QUERY_TOKEN_AUTH=true)
+    const bodyToken = String(
+      body?.api_token ||
         body?.token ||
         body?.secret_key ||
         ''
     ).trim();
 
-    if (config.portalApiToken && inlineToken && timingSafeEqualStr(inlineToken, config.portalApiToken)) {
-      return { ok: true, authMode: 'inline_token' };
+    if (config.portalApiToken && bodyToken && timingSafeEqualStr(bodyToken, config.portalApiToken)) {
+      return { ok: true, authMode: 'body_token' };
+    }
+
+    if (config.allowQueryTokenAuth) {
+      const queryToken = String(
+        query.api_token ||
+          query.token ||
+          query.secret_key ||
+          ''
+      ).trim();
+      if (config.portalApiToken && queryToken && timingSafeEqualStr(queryToken, config.portalApiToken)) {
+        return { ok: true, authMode: 'query_token' };
+      }
     }
 
     return { ok: false, reason: 'unauthorized' };

@@ -6,7 +6,8 @@ import mysql from 'mysql2/promise';
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
 const PULL_LOG_KEEP_LIMIT = 500;
 const PULL_LOG_QUEUE_MAX = 200;
-const DEDUPE_WINDOW_MS = 15_000;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const PHONE_DIGITS_REGEX = /^[0-9]{10,15}$/;
 
 function cleanInputText(value, maxLen) {
   return String(value || '')
@@ -20,6 +21,15 @@ export class DatabaseUnavailableError extends Error {
     super(message);
     this.name = 'DatabaseUnavailableError';
     this.statusCode = 503;
+    this.cause = cause;
+  }
+}
+
+export class LeadValidationError extends Error {
+  constructor(message = 'Invalid lead details.', cause = null) {
+    super(message);
+    this.name = 'LeadValidationError';
+    this.statusCode = 400;
     this.cause = cause;
   }
 }
@@ -160,7 +170,6 @@ function mapLeadRow(row) {
     erpStatus: row.erp_status,
     erpRetryCount: Number(row.erp_retry_count || 0),
     lastErpAttemptAt: row.last_erp_attempt_at || null,
-    lastPulledAt: row.last_pulled_at || null,
     payload,
   };
 }
@@ -174,11 +183,127 @@ export function createMySQLStorage(config, { poolOverride = null, schemaSqlPath 
   let lastServerVersion = null;
   let closed = false;
   const pullLogQueue = [];
+  const pendingPullDeleteIds = new Set();
   let flushTimer = null;
   let flushing = false;
 
   const resolvedSchemaPath =
     schemaSqlPath || path.join(import.meta.dirname, 'schema.sql');
+
+  async function upgradeExistingSchema() {
+    // Coordinate upgrades across the 9 shared web apps with a MySQL advisory lock
+    const [lockRows] = await pool.query("SELECT GET_LOCK('re_leads_schema_migrate', 15) AS locked");
+    const lockAcquired = Number(lockRows?.[0]?.locked || 0) === 1;
+    if (!lockAcquired) {
+      return;
+    }
+
+    try {
+      // 1. Ensure projects.synced_leads_count exists on legacy databases
+      const [colRows] = await pool.query(
+        `SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'projects' AND COLUMN_NAME = 'synced_leads_count'`
+      );
+      if (Number(colRows?.[0]?.cnt || 0) === 0) {
+        try {
+          await pool.query(
+            'ALTER TABLE `projects` ADD COLUMN `synced_leads_count` BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER `portal_client_id`'
+          );
+        } catch (err) {
+          if (err?.code !== 'ER_DUP_FIELDNAME' && err?.errno !== 1060) throw err;
+        }
+      }
+
+      // 2. Atomically purge any legacy already-synced rows so they can never be re-pushed to ERP
+      const connection = await pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        const [legacySyncedRows] = await connection.query(
+          `SELECT project_key, COUNT(*) AS cnt FROM leads WHERE erp_status = 'synced' GROUP BY project_key FOR UPDATE`
+        );
+        if (Array.isArray(legacySyncedRows) && legacySyncedRows.length > 0) {
+          for (const row of legacySyncedRows) {
+            const syncedCount = Number(row.cnt || 0);
+            if (syncedCount > 0) {
+              await connection.query(
+                'UPDATE projects SET synced_leads_count = synced_leads_count + ? WHERE project_key = ?',
+                [syncedCount, row.project_key]
+              );
+            }
+          }
+          await connection.query(`DELETE FROM leads WHERE erp_status = 'synced'`);
+        }
+        await connection.commit();
+      } catch (err) {
+        await connection.rollback().catch(() => {});
+        throw err;
+      } finally {
+        connection.release();
+      }
+
+      // 3. Ensure UNIQUE KEY uk_leads_project_phone exists (deduplicate legacy rows first if needed)
+      const [idxRows] = await pool.query(
+        `SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.STATISTICS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'leads' AND INDEX_NAME = 'uk_leads_project_phone'`
+      );
+      if (Number(idxRows?.[0]?.cnt || 0) === 0) {
+        await pool.query(
+          `DELETE l1 FROM leads l1
+           INNER JOIN leads l2
+             ON l1.project_key = l2.project_key
+            AND l1.phone_digits = l2.phone_digits
+            AND l1.id < l2.id`
+        );
+        try {
+          await pool.query(
+            'ALTER TABLE `leads` ADD UNIQUE KEY `uk_leads_project_phone` (`project_key`, `phone_digits`)'
+          );
+        } catch (err) {
+          if (err?.code !== 'ER_DUP_KEYNAME' && err?.errno !== 1061) throw err;
+        }
+      }
+
+      // 4. Ensure DB-level CHECK constraints exist on legacy leads tables
+      const checkConstraints = [
+        {
+          name: 'chk_leads_full_name',
+          sql: "ALTER TABLE `leads` ADD CONSTRAINT `chk_leads_full_name` CHECK (CHAR_LENGTH(TRIM(`full_name`)) >= 2)",
+        },
+        {
+          name: 'chk_leads_phone_digits',
+          sql: "ALTER TABLE `leads` ADD CONSTRAINT `chk_leads_phone_digits` CHECK (`phone_digits` REGEXP '^[0-9]{10,15}$')",
+        },
+        {
+          name: 'chk_leads_email',
+          sql: "ALTER TABLE `leads` ADD CONSTRAINT `chk_leads_email` CHECK (`email` = '' OR `email` REGEXP '^[^[:space:]@]+@[^[:space:]@]+\\\\.[^[:space:]@]{2,}$')",
+        },
+        {
+          name: 'chk_leads_erp_status',
+          sql: "ALTER TABLE `leads` ADD CONSTRAINT `chk_leads_erp_status` CHECK (`erp_status` IN ('pending', 'failed'))",
+        },
+      ];
+
+      const [constraintRows] = await pool.query(
+        `SELECT CONSTRAINT_NAME FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'leads'`
+      );
+      const existingConstraints = new Set(
+        (constraintRows || []).map((r) => String(r.CONSTRAINT_NAME || '').toLowerCase())
+      );
+
+      for (const chk of checkConstraints) {
+        if (!existingConstraints.has(chk.name)) {
+          try {
+            await pool.query(chk.sql);
+          } catch (err) {
+            console.warn(`[schema] Could not attach ${chk.name} to existing leads table:`, err?.message || err);
+          }
+        }
+      }
+    } finally {
+      await pool.query("SELECT RELEASE_LOCK('re_leads_schema_migrate')").catch(() => {});
+    }
+  }
 
   async function runSchemaMigration() {
     if (config.mysql.autoMigrateSchema && fs.existsSync(resolvedSchemaPath)) {
@@ -220,6 +345,10 @@ export function createMySQLStorage(config, { poolOverride = null, schemaSqlPath 
         config.portalClientId,
       ]
     );
+
+    if (config.mysql.autoMigrateSchema && !poolOverride) {
+      await upgradeExistingSchema();
+    }
   }
 
   async function ensureReady() {
@@ -258,6 +387,12 @@ export function createMySQLStorage(config, { poolOverride = null, schemaSqlPath 
         'SELECT COUNT(*) AS total FROM leads WHERE project_key = ?',
         [config.projectKey]
       );
+      const [projRows] = await pool.query(
+        'SELECT synced_leads_count FROM projects WHERE project_key = ? LIMIT 1',
+        [config.projectKey]
+      );
+      const pendingLeads = Number(countRows?.[0]?.total || 0);
+      const totalSyncedLeads = Number(projRows?.[0]?.synced_leads_count || 0);
       return {
         connected: true,
         serverVersion: lastServerVersion,
@@ -266,7 +401,9 @@ export function createMySQLStorage(config, { poolOverride = null, schemaSqlPath 
         port: conn.port,
         database: conn.database,
         poolLimit: options.connectionLimit,
-        totalSavedLeads: Number(countRows?.[0]?.total || 0),
+        pendingLeads,
+        totalSyncedLeads,
+        totalSavedLeads: pendingLeads,
       };
     } catch (err) {
       return {
@@ -277,6 +414,8 @@ export function createMySQLStorage(config, { poolOverride = null, schemaSqlPath 
         port: conn.port,
         database: conn.database,
         poolLimit: options.connectionLimit,
+        pendingLeads: 0,
+        totalSyncedLeads: 0,
         totalSavedLeads: 0,
         error: err instanceof Error ? err.message : 'Connection failed',
       };
@@ -347,21 +486,37 @@ export function createMySQLStorage(config, { poolOverride = null, schemaSqlPath 
   async function createLead(input) {
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
-    const phoneDigits = normalizePhoneDigits(input.phone);
-    const sourcePage = String(input.sourcePage || '/inquiry').trim().slice(0, 160) || '/inquiry';
-    const sourceDomain = String(input.sourceDomain || config.liveSiteUrl || '').trim().slice(0, 200);
-    const configuration = String(
-      input.configuration || config.defaultConfiguration || ''
-    ).trim();
+    const fullName = cleanInputText(input.fullName, 120);
+    const phone = cleanInputText(input.phone, 32);
+    const phoneDigits = normalizePhoneDigits(phone);
+    const email = cleanInputText(input.email, 160);
+
+    // Mirror DB CHECK constraints upfront for clean 400 validation errors
+    if (fullName.length < 2) {
+      throw new LeadValidationError('Full name must be at least 2 characters.');
+    }
+    if (!PHONE_DIGITS_REGEX.test(phoneDigits)) {
+      throw new LeadValidationError('Phone number must contain 10 to 15 digits.');
+    }
+    if (email && !EMAIL_REGEX.test(email)) {
+      throw new LeadValidationError('Please enter a valid email address.');
+    }
+
+    const sourcePage = cleanInputText(input.sourcePage || '/inquiry', 160) || '/inquiry';
+    const sourceDomain = cleanInputText(input.sourceDomain || config.liveSiteUrl || '', 200);
+    const configuration = cleanInputText(
+      input.configuration || config.defaultConfiguration || '',
+      160
+    );
 
     return withTransaction(async (connection) => {
-      const dedupeThreshold = nowMs - DEDUPE_WINDOW_MS;
+      // Prevent duplicates against the unique (project_key, phone_digits) staging queue
       const [existingRows] = await connection.query(
         `SELECT * FROM leads
-         WHERE project_key = ? AND phone_digits = ? AND source_page = ? AND created_at_ms >= ?
-         ORDER BY id DESC
-         LIMIT 1`,
-        [config.projectKey, phoneDigits, sourcePage, dedupeThreshold]
+         WHERE project_key = ? AND phone_digits = ?
+         LIMIT 1
+         FOR UPDATE`,
+        [config.projectKey, phoneDigits]
       );
 
       if (existingRows && existingRows.length > 0) {
@@ -371,9 +526,6 @@ export function createMySQLStorage(config, { poolOverride = null, schemaSqlPath 
         };
       }
 
-      const fullName = cleanInputText(input.fullName, 120);
-      const phone = cleanInputText(input.phone, 32);
-      const email = cleanInputText(input.email, 160);
       const minBudget = cleanInputText(input.minBudget, 32);
       const maxBudget = cleanInputText(input.maxBudget, 32);
       const possessionStatus = cleanInputText(input.possessionStatus, 80);
@@ -425,8 +577,8 @@ export function createMySQLStorage(config, { poolOverride = null, schemaSqlPath 
               email, min_budget, max_budget, configuration, possession_status, locality_preferences,
               min_floor, max_floor, preferred_floor, inquiry_type, visit_date, rating,
               source_domain, source_page, created_at, created_at_ms, erp_status, erp_retry_count,
-              last_erp_attempt_at, last_pulled_at, payload_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              last_erp_attempt_at, payload_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               leadId,
               config.projectKey,
@@ -454,7 +606,6 @@ export function createMySQLStorage(config, { poolOverride = null, schemaSqlPath 
               'pending',
               0,
               null,
-              null,
               JSON.stringify(payloadObject),
             ]
           );
@@ -467,8 +618,22 @@ export function createMySQLStorage(config, { poolOverride = null, schemaSqlPath 
             lead: mapLeadRow(createdRows[0]),
           };
         } catch (err) {
-          if ((err?.code === 'ER_DUP_ENTRY' || err?.errno === 1062) && attempt < 4) {
-            continue;
+          if (err?.code === 'ER_CHECK_CONSTRAINT_VIOLATED' || err?.errno === 3819) {
+            throw new LeadValidationError('Lead failed database validation constraints.', err);
+          }
+          if (err?.code === 'ER_DUP_ENTRY' || err?.errno === 1062) {
+            // Distinguish duplicate (project_key, phone_digits) from random lead_id collision
+            const [dupPhoneRows] = await connection.query(
+              'SELECT * FROM leads WHERE project_key = ? AND phone_digits = ? LIMIT 1',
+              [config.projectKey, phoneDigits]
+            );
+            if (dupPhoneRows && dupPhoneRows.length > 0) {
+              return {
+                deduplicated: true,
+                lead: mapLeadRow(dupPhoneRows[0]),
+              };
+            }
+            if (attempt < 4) continue;
           }
           throw err;
         }
@@ -522,6 +687,26 @@ export function createMySQLStorage(config, { poolOverride = null, schemaSqlPath 
     };
   }
 
+  async function markLeadSyncedAndDelete({ leadId, projectKey = config.projectKey }) {
+    return withTransaction(async (connection) => {
+      const [deleteResult] = await connection.query(
+        'DELETE FROM leads WHERE lead_id = ? AND project_key = ?',
+        [leadId, projectKey]
+      );
+      const deletedCount = Number(deleteResult?.affectedRows || 0);
+      if (deletedCount > 0) {
+        await connection.query(
+          'UPDATE projects SET synced_leads_count = synced_leads_count + ? WHERE project_key = ?',
+          [deletedCount, projectKey]
+        );
+      }
+      return {
+        deleted: deletedCount > 0,
+        deletedCount,
+      };
+    });
+  }
+
   async function updateLeadErpStatus({
     leadId,
     projectKey = config.projectKey,
@@ -530,6 +715,11 @@ export function createMySQLStorage(config, { poolOverride = null, schemaSqlPath 
     attemptAt = new Date().toISOString(),
     attemptInfo = null,
   }) {
+    // Automatically delete from local DB whenever a lead is marked synced
+    if (erpStatus === 'synced') {
+      return markLeadSyncedAndDelete({ leadId, projectKey });
+    }
+
     return withTransaction(async (connection) => {
       const [rows] = await connection.query(
         'SELECT * FROM leads WHERE lead_id = ? AND project_key = ? LIMIT 1',
@@ -548,9 +738,10 @@ export function createMySQLStorage(config, { poolOverride = null, schemaSqlPath 
         attempts.push({ ...attemptInfo, at: attemptAt });
       }
 
+      const safeStatus = erpStatus === 'failed' ? 'failed' : 'pending';
       const updatedPayload = {
         ...payload,
-        erpStatus,
+        erpStatus: safeStatus,
         lastErpAttemptAt: attemptAt,
         erpRetryCount: nextRetryCount,
         erpAttempts: attempts.slice(-20),
@@ -561,7 +752,7 @@ export function createMySQLStorage(config, { poolOverride = null, schemaSqlPath 
          SET erp_status = ?, erp_retry_count = ?, last_erp_attempt_at = ?, payload_json = ?
          WHERE id = ? AND project_key = ?`,
         [
-          erpStatus,
+          safeStatus,
           nextRetryCount,
           attemptAt,
           JSON.stringify(updatedPayload),
@@ -590,52 +781,88 @@ export function createMySQLStorage(config, { poolOverride = null, schemaSqlPath 
     return (rows || []).map(mapLeadRow);
   }
 
-  async function pullPortalLeads({ startDate = null, endDate = null, limit = 200 } = {}) {
+  async function fetchUnsyncedPortalLeads({ startDate = null, endDate = null, limit = 200 } = {}) {
     const startMs = startDate ? Date.parse(startDate) : null;
     const endMs = endDate ? Date.parse(endDate) : null;
     const safeLimit = Math.min(500, Math.max(1, Number(limit) || 200));
 
-    return withTransaction(async (connection) => {
-      const conditions = ['project_key = ?'];
-      const params = [config.projectKey];
+    const conditions = ["project_key = ?", "erp_status IN ('pending', 'failed')"];
+    const params = [config.projectKey];
 
-      if (Number.isFinite(startMs)) {
-        conditions.push('created_at_ms >= ?');
-        params.push(startMs);
-      }
-      if (Number.isFinite(endMs)) {
-        conditions.push('created_at_ms <= ?');
-        params.push(endMs);
-      }
+    if (Number.isFinite(startMs)) {
+      conditions.push('created_at_ms >= ?');
+      params.push(startMs);
+    }
+    if (Number.isFinite(endMs)) {
+      conditions.push('created_at_ms <= ?');
+      params.push(endMs);
+    }
 
-      const [rows] = await connection.query(
-        `SELECT * FROM leads
-         WHERE ${conditions.join(' AND ')}
-         ORDER BY created_at_ms DESC, id DESC
-         LIMIT ?`,
-        [...params, safeLimit]
-      );
+    const [rows] = await runQuery(
+      `SELECT * FROM leads
+       WHERE ${conditions.join(' AND ')}
+       ORDER BY created_at_ms ASC, id ASC
+       LIMIT ?`,
+      [...params, safeLimit]
+    );
 
-      const nowIso = new Date().toISOString();
-      if (rows && rows.length > 0) {
-        const ids = rows.map((r) => r.id);
-        await connection.query(
-          `UPDATE leads
-           SET erp_status = 'synced', last_pulled_at = ?
-           WHERE project_key = ? AND id IN (${ids.map(() => '?').join(',')})`,
-          [nowIso, config.projectKey, ...ids]
+    const eligible = (rows || []).filter((r) => !pendingPullDeleteIds.has(r.lead_id));
+    for (const row of eligible) {
+      pendingPullDeleteIds.add(row.lead_id);
+    }
+
+    return eligible.map((row) => ({
+      ...mapLeadRow(row),
+      erpStatus: 'synced',
+    }));
+  }
+
+  function releasePullReservation(leadIds = []) {
+    for (const leadId of leadIds) {
+      pendingPullDeleteIds.delete(leadId);
+    }
+  }
+
+  async function deleteSyncedLeadsByLeadIds(leadIds = [], projectKey = config.projectKey) {
+    const cleanIds = Array.from(
+      new Set(
+        (Array.isArray(leadIds) ? leadIds : [])
+          .map((id) => String(id || '').trim())
+          .filter(Boolean)
+      )
+    ).slice(0, 500);
+
+    if (cleanIds.length === 0) {
+      return { deletedCount: 0 };
+    }
+
+    try {
+      return await withTransaction(async (connection) => {
+        const [deleteResult] = await connection.query(
+          `DELETE FROM leads
+           WHERE project_key = ? AND lead_id IN (${cleanIds.map(() => '?').join(',')})`,
+          [projectKey, ...cleanIds]
         );
-      }
-
-      return (rows || []).map((row) => {
-        const mapped = mapLeadRow(row);
-        return {
-          ...mapped,
-          erpStatus: 'synced',
-          lastPulledAt: nowIso,
-        };
+        const deletedCount = Number(deleteResult?.affectedRows || 0);
+        if (deletedCount > 0) {
+          await connection.query(
+            'UPDATE projects SET synced_leads_count = synced_leads_count + ? WHERE project_key = ?',
+            [deletedCount, projectKey]
+          );
+        }
+        return { deletedCount };
       });
-    });
+    } finally {
+      releasePullReservation(cleanIds);
+    }
+  }
+
+  async function pullPortalLeads({ startDate = null, endDate = null, limit = 200 } = {}) {
+    const leads = await fetchUnsyncedPortalLeads({ startDate, endDate, limit });
+    if (leads.length > 0) {
+      await deleteSyncedLeadsByLeadIds(leads.map((l) => l.leadId), config.projectKey);
+    }
+    return leads;
   }
 
   async function getProjectsSummary() {
@@ -648,29 +875,32 @@ export function createMySQLStorage(config, { poolOverride = null, schemaSqlPath 
          p.location,
          p.default_configuration,
          p.portal_client_id,
+         p.synced_leads_count,
          p.created_at,
          p.updated_at,
-         COUNT(l.id) AS total_leads,
-         SUM(CASE WHEN l.erp_status = 'synced' THEN 1 ELSE 0 END) AS synced_leads,
-         SUM(CASE WHEN l.erp_status IN ('pending', 'failed') THEN 1 ELSE 0 END) AS pending_leads
+         COUNT(l.id) AS pending_leads
        FROM projects p
        LEFT JOIN leads l ON l.project_key = p.project_key
        GROUP BY p.project_key
        ORDER BY p.project_key ASC`
     );
 
-    return (rows || []).map((r) => ({
-      projectKey: r.project_key,
-      projectName: r.project_name,
-      leadPrefix: r.lead_prefix,
-      city: r.city,
-      location: r.location,
-      defaultConfiguration: r.default_configuration,
-      portalClientId: r.portal_client_id,
-      totalLeads: Number(r.total_leads || 0),
-      syncedLeads: Number(r.synced_leads || 0),
-      pendingLeads: Number(r.pending_leads || 0),
-    }));
+    return (rows || []).map((r) => {
+      const pendingLeads = Number(r.pending_leads || 0);
+      const syncedLeads = Number(r.synced_leads_count || 0);
+      return {
+        projectKey: r.project_key,
+        projectName: r.project_name,
+        leadPrefix: r.lead_prefix,
+        city: r.city,
+        location: r.location,
+        defaultConfiguration: r.default_configuration,
+        portalClientId: r.portal_client_id,
+        totalLeads: pendingLeads + syncedLeads,
+        syncedLeads,
+        pendingLeads,
+      };
+    });
   }
 
   async function writePullLogBatch(entries) {
@@ -765,8 +995,12 @@ export function createMySQLStorage(config, { poolOverride = null, schemaSqlPath 
     createLead,
     getLeadById,
     getLeads,
+    markLeadSyncedAndDelete,
     updateLeadErpStatus,
     getPendingErpLeads,
+    fetchUnsyncedPortalLeads,
+    releasePullReservation,
+    deleteSyncedLeadsByLeadIds,
     pullPortalLeads,
     getProjectsSummary,
     recordPullLog,

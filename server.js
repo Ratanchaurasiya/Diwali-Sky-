@@ -1,12 +1,18 @@
 import fs from 'node:fs';
 import http from 'node:http';
+import { isIP } from 'node:net';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
 import { getAppConfig, loadEnvFile } from './backend/config.js';
 import { createErpConnector, timingSafeEqualStr } from './backend/erp-connector.js';
-import { DatabaseUnavailableError, createMySQLStorage } from './backend/storage-mysql.js';
+import {
+  DatabaseUnavailableError,
+  LeadValidationError,
+  createMySQLStorage,
+  normalizePhoneDigits,
+} from './backend/storage-mysql.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MAX_BODY_BYTES = 32 * 1024; // 32 KB
@@ -15,6 +21,7 @@ const RATE_LIMIT_MAX_LEADS = 20;
 const AUTH_LOCKOUT_MAX_FAILS = 30;
 const AUTH_FAIL_DB_LOG_CAP = 5;
 const IDEMPOTENCY_TTL_MS = 15 * 60 * 1000;
+const HEALTH_CACHE_TTL_MS = 5_000;
 const MAX_MAP_ENTRIES = 10_000;
 const IDEMPOTENCY_KEY_REGEX = /^[A-Za-z0-9._:-]{1,128}$/;
 const LOOPBACK_IPS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -84,7 +91,7 @@ const BASE_SECURITY_HEADERS = {
 };
 
 const HTML_CSP =
-  "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob:; frame-src 'self' https://www.google.com https://maps.google.com https://drive.google.com https://*.google.com; connect-src 'self' https://projects.advaityaprojects.com https://www.google-analytics.com https://region1.google-analytics.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+  "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob:; frame-src 'self' https://www.google.com https://maps.google.com https://drive.google.com https://*.google.com; connect-src 'self' https://projects.advaityaprojects.com https://www.google-analytics.com https://region1.google-analytics.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
 
 const API_CORS_ALLOW_METHODS = 'GET, POST, OPTIONS';
 const API_CORS_ALLOW_HEADERS =
@@ -134,16 +141,16 @@ function getClientIp(req, trustedProxySet) {
     trustedProxySet.has(socketIp) || trustedProxySet.has(normalizedSocket);
 
   if (isTrustedProxy) {
-    const realIp = String(req.headers['x-real-ip'] || '').trim();
-    if (realIp) return normalizeIp(realIp);
+    const realIp = normalizeIp(req.headers['x-real-ip']);
+    if (realIp && isIP(realIp) !== 0) return realIp;
 
     const xff = String(req.headers['x-forwarded-for'] || '').trim();
     if (xff) {
       const chain = xff
         .split(',')
         .map((part) => normalizeIp(part))
-        .filter(Boolean);
-      // Walk from rightmost entry to prevent leftmost header spoofing
+        .filter((part) => part && isIP(part) !== 0);
+      // Walk from rightmost valid IP to prevent leftmost header spoofing
       for (let i = chain.length - 1; i >= 0; i -= 1) {
         if (!trustedProxySet.has(chain[i])) {
           return chain[i];
@@ -153,7 +160,7 @@ function getClientIp(req, trustedProxySet) {
     }
   }
 
-  return normalizedSocket || '0.0.0.0';
+  return (isIP(normalizedSocket) !== 0 ? normalizedSocket : '0.0.0.0');
 }
 
 function parseByteRange(rangeHeader, fileSize) {
@@ -220,6 +227,48 @@ function sendJson(res, statusCode, data, extraHeaders = {}) {
     ...extraHeaders,
   });
   res.end(body);
+}
+
+function sendBodyError(req, res, err) {
+  const statusCode = err?.statusCode || 400;
+  if (statusCode === 413) {
+    res.once('finish', () => {
+      if (!req.destroyed) req.destroy();
+    });
+    sendJson(res, 413, { success: false, error: err.message || 'Payload too large.' }, { Connection: 'close' });
+    return;
+  }
+  sendJson(res, statusCode, { success: false, error: err?.message || 'Invalid JSON payload.' });
+}
+
+async function verifyTurnstileToken(secretKey, token, remoteIp) {
+  if (!secretKey) return true;
+  const cleanToken = String(token || '').trim();
+  if (!cleanToken) return false;
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 5000);
+  try {
+    const form = new URLSearchParams({
+      secret: secretKey,
+      response: cleanToken,
+      remoteip: remoteIp || '',
+    });
+    const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: form.toString(),
+      signal: controller.signal,
+      redirect: 'manual',
+    });
+    if (!response.ok) return false;
+    const data = await response.json().catch(() => null);
+    return Boolean(data && data.success === true);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
 
 function readJsonBody(req) {
@@ -412,6 +461,8 @@ export function createAppServer({
   const leadRateBuckets = new Map();
   const authFailBuckets = new Map();
   const idempotencyCache = new Map();
+  const recentLeadFingerprints = new Map();
+  let cachedPublicHealth = { at: 0, connected: false };
 
   function pruneMap(map, windowMs, maxEntries = MAX_MAP_ENTRIES) {
     const cutoff = Date.now() - windowMs;
@@ -655,13 +706,7 @@ export function createAppServer({
     try {
       body = await readJsonBody(req);
     } catch (err) {
-      const statusCode = err.statusCode || 400;
-      sendJson(
-        res,
-        statusCode,
-        { success: false, error: err.message },
-        statusCode === 413 ? { Connection: 'close' } : {}
-      );
+      sendBodyError(req, res, err);
       return;
     }
 
@@ -672,6 +717,22 @@ export function createAppServer({
         message: 'Thank you! Your inquiry is confirmed.',
       });
       return;
+    }
+
+    if (config.turnstileSecretKey) {
+      const turnstileToken =
+        body?.turnstileToken ||
+        body?.['cf-turnstile-response'] ||
+        req.headers['x-turnstile-token'] ||
+        '';
+      const humanOk = await verifyTurnstileToken(config.turnstileSecretKey, turnstileToken, ip);
+      if (!humanOk) {
+        sendJson(res, 403, {
+          success: false,
+          error: 'Human verification failed. Please try again.',
+        });
+        return;
+      }
     }
 
     const headerKey = String(req.headers['x-project-key'] || '').trim().toLowerCase();
@@ -721,6 +782,22 @@ export function createAppServer({
       }
     }
 
+    const dedupeWindowMs = Number(config.leadDedupeWindowMs || 0);
+    const normalizedPhone = normalizePhoneDigits(phoneRaw);
+    const fingerprintKey = `${config.projectKey}:${normalizedPhone}`;
+    const responsePayload = {
+      success: true,
+      message: 'Thank you! Your inquiry is confirmed.',
+    };
+
+    if (dedupeWindowMs > 0) {
+      const recent = recentLeadFingerprints.get(fingerprintKey);
+      if (recent && Date.now() - recent.createdAt < dedupeWindowMs) {
+        sendJson(res, 201, responsePayload);
+        return;
+      }
+    }
+
     const requestOrigin = String(req.headers.origin || '').trim();
     const trustedSourceDomain =
       requestOrigin && isAllowedCorsOrigin(requestOrigin)
@@ -747,6 +824,13 @@ export function createAppServer({
       sourceDomain: trustedSourceDomain,
     });
 
+    if (dedupeWindowMs > 0) {
+      if (recentLeadFingerprints.size >= MAX_MAP_ENTRIES) {
+        pruneMap(recentLeadFingerprints, dedupeWindowMs);
+      }
+      recentLeadFingerprints.set(fingerprintKey, { createdAt: Date.now() });
+    }
+
     if (!deduplicated && config.erpApiUrl) {
       if (config.erpPushAsync) {
         erp.pushLead(lead).catch(() => {});
@@ -754,11 +838,6 @@ export function createAppServer({
         await erp.pushLead(lead);
       }
     }
-
-    const responsePayload = {
-      success: true,
-      message: 'Thank you! Your inquiry is confirmed.',
-    };
 
     if (idempotencyKey) {
       if (idempotencyCache.size >= MAX_MAP_ENTRIES) {
@@ -791,7 +870,7 @@ export function createAppServer({
       try {
         body = await readJsonBody(req);
       } catch (err) {
-        sendJson(res, err.statusCode || 400, { success: false, error: err.message });
+        sendBodyError(req, res, err);
         return;
       }
     }
@@ -831,8 +910,55 @@ export function createAppServer({
     }
     const limit = query.limit || body?.limit || 200;
 
-    const leads = await storage.pullPortalLeads({ startDate, endDate, limit });
+    // Fetch unsynced leads first, flush HTTP response, and ONLY THEN delete from DB so
+    // an aborted connection never causes silent data loss.
+    const leads = await storage.fetchUnsyncedPortalLeads({ startDate, endDate, limit });
+    const pulledLeadIds = leads.map((l) => l.leadId);
     const formatted = leads.map((lead) => erp.formatPortalLead(lead));
+
+    const payload =
+      config.portalResponseFormat === 'array'
+        ? formatted
+        : {
+            success: true,
+            project_key: config.projectKey,
+            project_id: config.portalClientId,
+            project_name: config.projectName,
+            count: formatted.length,
+            leads: formatted,
+          };
+
+    const responseBuf = Buffer.from(JSON.stringify(payload), 'utf8');
+    let aborted = false;
+    const onAborted = () => {
+      aborted = true;
+    };
+    req.once('aborted', onAborted);
+    res.once('close', () => {
+      if (!res.writableFinished) aborted = true;
+    });
+
+    try {
+      res.writeHead(200, {
+        ...BASE_SECURITY_HEADERS,
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Content-Length': responseBuf.length,
+      });
+      await new Promise((resolve) => {
+        res.end(responseBuf, resolve);
+      });
+    } finally {
+      req.off('aborted', onAborted);
+    }
+
+    if (pulledLeadIds.length > 0) {
+      if (!aborted && res.writableFinished && config.portalPullAutoDelete) {
+        await storage.deleteSyncedLeadsByLeadIds(pulledLeadIds, config.projectKey).catch(() => {});
+      } else {
+        storage.releasePullReservation(pulledLeadIds);
+      }
+    }
 
     storage.recordPullLog({
       status: 200,
@@ -841,21 +967,63 @@ export function createAppServer({
       authMode: auth.authMode,
       leadsReturned: formatted.length,
       clientIp: ip,
-      payload: { startDate, endDate, count: formatted.length },
+      payload: {
+        startDate,
+        endDate,
+        count: formatted.length,
+        autoDeleted: Boolean(!aborted && config.portalPullAutoDelete),
+      },
     });
+  }
 
-    if (config.portalResponseFormat === 'array') {
-      sendJson(res, 200, formatted);
+  async function handlePortalAck(req, res, pathname, query) {
+    const ip = getClientIp(req, trustedProxySet);
+    if (isAuthLockedOut(ip)) {
+      sendJson(res, 429, { success: false, error: 'Too many failed authentication attempts.' });
       return;
     }
 
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      sendBodyError(req, res, err);
+      return;
+    }
+
+    const auth = erp.authenticatePortalPull({
+      headers: req.headers,
+      query,
+      body,
+    });
+    if (!auth.ok) {
+      const failCount = recordAuthFailure(ip);
+      if (failCount <= AUTH_FAIL_DB_LOG_CAP) {
+        storage.recordPullLog({
+          status: 401,
+          endpoint: pathname,
+          method: req.method,
+          authMode: auth.reason || 'unauthorized',
+          leadsReturned: 0,
+          clientIp: ip,
+          payload: { reason: auth.reason },
+        });
+      }
+      sendJson(res, 401, { success: false, error: 'Unauthorized' });
+      return;
+    }
+
+    const leadIds = body?.lead_ids || body?.leadIds || [];
+    if (!Array.isArray(leadIds) || leadIds.length === 0) {
+      sendJson(res, 400, { success: false, error: 'lead_ids must be a non-empty array.' });
+      return;
+    }
+
+    const { deletedCount } = await storage.deleteSyncedLeadsByLeadIds(leadIds, config.projectKey);
     sendJson(res, 200, {
       success: true,
       project_key: config.projectKey,
-      project_id: config.portalClientId,
-      project_name: config.projectName,
-      count: formatted.length,
-      leads: formatted,
+      deletedCount,
     });
   }
 
@@ -892,10 +1060,16 @@ export function createAppServer({
         return;
       }
 
-      // 1. Health Endpoint (public minimal liveness; detailed telemetry for authenticated admins only)
+      // 1a. Public Health Endpoint (cached minimal liveness — ignores auth headers to prevent token brute-force & DB DoS)
       if (pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD')) {
-        const dbHealth = await storage.pingHealth();
-        const statusCode = dbHealth.connected ? 200 : 503;
+        const now = Date.now();
+        let connected = cachedPublicHealth.connected;
+        if (now - cachedPublicHealth.at >= HEALTH_CACHE_TTL_MS) {
+          const dbHealth = await storage.pingHealth();
+          connected = Boolean(dbHealth.connected);
+          cachedPublicHealth = { at: now, connected };
+        }
+        const statusCode = connected ? 200 : 503;
         if (req.method === 'HEAD') {
           res.writeHead(statusCode, {
             ...BASE_SECURITY_HEADERS,
@@ -904,17 +1078,31 @@ export function createAppServer({
           res.end();
           return;
         }
+        sendJson(res, statusCode, {
+          status: connected ? 'ok' : 'degraded',
+          projectKey: config.projectKey,
+        });
+        return;
+      }
 
+      // 1b. Admin Detailed Health Endpoint (strictly protected with lockout + admin auth)
+      if (pathname === '/api/admin/health' && req.method === 'GET') {
+        const ip = getClientIp(req, trustedProxySet);
+        if (isAuthLockedOut(ip)) {
+          sendJson(res, 429, { success: false, error: 'Too many failed authentication attempts.' });
+          return;
+        }
         const adminAuth = authorizeAdmin(req);
         if (!adminAuth.ok) {
-          sendJson(res, statusCode, {
-            status: dbHealth.connected ? 'ok' : 'degraded',
-            projectKey: config.projectKey,
-          });
+          recordAuthFailure(ip);
+          sendJson(res, 401, { success: false, error: 'Unauthorized' });
           return;
         }
 
-        const payload = {
+        const dbHealth = await storage.pingHealth();
+        cachedPublicHealth = { at: Date.now(), connected: Boolean(dbHealth.connected) };
+        const statusCode = dbHealth.connected ? 200 : 503;
+        sendJson(res, statusCode, {
           status: dbHealth.connected ? 'ok' : 'degraded',
           projectKey: config.projectKey,
           project: config.projectName,
@@ -933,9 +1121,10 @@ export function createAppServer({
             poolLimit: dbHealth.poolLimit,
           },
           openWebhookCircuits: erp.getOpenCircuits(),
+          pendingLeads: dbHealth.pendingLeads,
+          totalSyncedLeads: dbHealth.totalSyncedLeads,
           totalSavedLeads: dbHealth.totalSavedLeads,
-        };
-        sendJson(res, statusCode, payload);
+        });
         return;
       }
 
@@ -1058,7 +1247,16 @@ export function createAppServer({
         return;
       }
 
-      // 6. ERP Portal Pull Endpoints
+      // 6a. ERP Portal Explicit Ack Endpoint (POST /api/portal/leads/ack & POST /api/v0/get-builder-leads/ack)
+      if (
+        (pathname === '/api/portal/leads/ack' || pathname === '/api/v0/get-builder-leads/ack') &&
+        req.method === 'POST'
+      ) {
+        await handlePortalAck(req, res, pathname, query);
+        return;
+      }
+
+      // 6b. ERP Portal Pull Endpoints
       const projectPullMatch = pathname.match(/^\/api\/projects\/([^/]+)\/erp-pull$/);
       if (
         (pathname === '/api/v0/get-builder-leads' ||
@@ -1072,6 +1270,13 @@ export function createAppServer({
 
       sendJson(res, 404, { success: false, error: 'API route not found' });
     } catch (err) {
+      if (err instanceof LeadValidationError) {
+        sendJson(res, 400, {
+          success: false,
+          error: err.message,
+        });
+        return;
+      }
       if (err instanceof DatabaseUnavailableError) {
         sendJson(res, 503, {
           success: false,

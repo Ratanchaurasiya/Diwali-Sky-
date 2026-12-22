@@ -62,6 +62,29 @@ function sanitizeSecretToken(raw, name, { strict = true } = {}) {
   return value;
 }
 
+const LOOPBACK_URL_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+
+function sanitizeErpApiUrl(raw) {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:') {
+      return trimmed;
+    }
+    if (parsed.protocol === 'http:' && LOOPBACK_URL_HOSTS.has(parsed.hostname.toLowerCase())) {
+      return trimmed;
+    }
+    console.warn(
+      `[security] Ignoring insecure ERP_API_URL protocol/host "${parsed.protocol}//${parsed.hostname}". Use https:// in production.`
+    );
+    return '';
+  } catch {
+    console.warn('[security] Ignoring malformed ERP_API_URL.');
+    return '';
+  }
+}
+
 export function getAppConfig(env = process.env) {
   const projectKey = String(
     env.PROJECT_KEY || env.NEXT_PUBLIC_PROJECT_KEY || 'diwali-skyz'
@@ -103,6 +126,10 @@ export function getAppConfig(env = process.env) {
       .map((ip) => ip.trim())
       .filter(Boolean),
     allowQueryTokenAuth: String(env.ALLOW_QUERY_TOKEN_AUTH || 'false').toLowerCase() === 'true',
+    portalPullAutoDelete: String(env.PORTAL_PULL_AUTO_DELETE ?? 'true').toLowerCase() !== 'false',
+    turnstileSecretKey: sanitizeSecretToken(env.TURNSTILE_SECRET_KEY, 'TURNSTILE_SECRET_KEY', {
+      strict: false,
+    }),
     corsAllowedOrigins: String(env.CORS_ALLOWED_ORIGINS || '')
       .split(',')
       .map((origin) => origin.trim().replace(/\/+$/, ''))
@@ -121,10 +148,10 @@ export function getAppConfig(env = process.env) {
       strict: String(env.STRICT_LOCAL_AUTH ?? 'true').toLowerCase() !== 'false',
     }),
     hmacMaxAgeSeconds: toPositiveInt(env.HMAC_MAX_AGE_SECONDS, 300, { min: 30, max: 3600 }),
-    erpApiUrl: String(env.ERP_API_URL || '').trim(),
+    erpApiUrl: sanitizeErpApiUrl(env.ERP_API_URL),
     erpProvider: String(env.ERP_PROVIDER || 'custom').trim().toLowerCase(),
     erpAuthType: String(env.ERP_AUTH_TYPE || 'bearer').trim().toLowerCase(),
-    erpApiKey: String(env.ERP_API_KEY || '').trim(),
+    erpApiKey: sanitizeSecretToken(env.ERP_API_KEY, 'ERP_API_KEY', { strict: false }),
     erpApiKeyHeader: String(env.ERP_API_KEY_HEADER || 'X-API-Key').trim(),
     erpTimeoutMs: toPositiveInt(env.ERP_TIMEOUT_MS, 8000, { min: 500, max: 60000 }),
     erpPushRetries: toPositiveInt(env.ERP_PUSH_RETRIES, 2, { min: 0, max: 3 }),
@@ -139,12 +166,22 @@ export function getAppConfig(env = process.env) {
       max: 3600000,
     }),
     erpSweeperMaxRetries: toPositiveInt(env.ERP_SWEEPER_MAX_RETRIES, 8, { min: 1, max: 50 }),
+    leadDedupeWindowMs: toPositiveInt(env.LEAD_DEDUPE_WINDOW_MS, 60000, {
+      min: 0,
+      max: 86400000,
+    }),
     mysql: {
       url: String(env.MYSQL_URL || env.DATABASE_URL || '').trim(),
       host: String(env.MYSQL_HOST || '127.0.0.1').trim(),
       port: toPositiveInt(env.MYSQL_PORT, 3306, { min: 1, max: 65535 }),
       user: String(env.MYSQL_USER || 'root').trim(),
-      password: String(env.MYSQL_PASSWORD ?? ''),
+      password: (() => {
+        const pw = String(env.MYSQL_PASSWORD ?? '');
+        if (isPlaceholderSecret(pw)) {
+          console.warn('[security] Placeholder MYSQL_PASSWORD detected. Replace with a strong random password.');
+        }
+        return pw;
+      })(),
       database: String(env.MYSQL_DATABASE || 'real_estate_leads').trim(),
       poolLimit: toPositiveInt(env.MYSQL_POOL_LIMIT, 10, { min: 1, max: 100 }),
       ssl: String(env.MYSQL_SSL || 'false').toLowerCase() === 'true',

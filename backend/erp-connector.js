@@ -175,6 +175,7 @@ function sleep(ms) {
 
 export function createErpConnector(config, storage, { fetchFn = globalThis.fetch } = {}) {
   const circuits = new Map();
+  const inFlightLeadIds = new Set();
   let sweeperTimer = null;
   let sweeping = false;
 
@@ -264,6 +265,10 @@ export function createErpConnector(config, storage, { fetchFn = globalThis.fetch
       return { skipped: true, reason: 'pull_only_mode', status: lead.erpStatus || 'pending' };
     }
 
+    if (inFlightLeadIds.has(lead.leadId)) {
+      return { skipped: true, reason: 'already_in_flight', status: lead.erpStatus || 'pending' };
+    }
+
     const url = config.erpApiUrl;
     if (isCircuitOpen(url)) {
       const attemptAt = new Date().toISOString();
@@ -278,72 +283,84 @@ export function createErpConnector(config, storage, { fetchFn = globalThis.fetch
       return { ok: false, status: 'failed', reason: 'circuit_open' };
     }
 
-    const payload = mapWebhookPayload(lead, config);
-    const headers = buildAuthHeaders();
-    const maxAttempts = 1 + Math.min(3, Math.max(0, config.erpPushRetries));
+    inFlightLeadIds.add(lead.leadId);
+    try {
+      const payload = mapWebhookPayload(lead, config);
+      const headers = buildAuthHeaders();
+      const maxAttempts = 1 + Math.min(3, Math.max(0, config.erpPushRetries));
 
-    let lastStatus = 0;
-    let lastError = 'Unknown ERP error';
+      let lastStatus = 0;
+      let lastError = 'Unknown ERP error';
 
-    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), config.erpTimeoutMs);
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), config.erpTimeoutMs);
 
-      try {
-        const response = await fetchFn(url, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(payload),
-          signal: controller.signal,
-        });
-        clearTimeout(timeoutId);
-        lastStatus = response.status;
-
-        if (response.ok) {
-          recordSuccess(url);
-          const attemptAt = new Date().toISOString();
-          await storage.updateLeadErpStatus({
-            leadId: lead.leadId,
-            projectKey: config.projectKey,
-            erpStatus: 'synced',
-            incrementRetry: false,
-            attemptAt,
-            attemptInfo: { ok: true, httpStatus: response.status, attempt },
+        try {
+          const response = await fetchFn(url, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(payload),
+            signal: controller.signal,
+            redirect: 'manual',
           });
-          return { ok: true, status: 'synced', httpStatus: response.status };
+          clearTimeout(timeoutId);
+          lastStatus = response.status;
+
+          if (response.status >= 300 && response.status < 400) {
+            lastError = `Unexpected HTTP redirect (${response.status})`;
+            recordFailure(url, lastError, { tripCircuit: false });
+            break;
+          }
+
+          if (response.ok) {
+            recordSuccess(url);
+            const deleteResult = await storage.markLeadSyncedAndDelete({
+              leadId: lead.leadId,
+              projectKey: config.projectKey,
+            });
+            return {
+              ok: true,
+              status: 'synced',
+              deleted: Boolean(deleteResult?.deleted),
+              httpStatus: response.status,
+            };
+          }
+
+          lastError = `HTTP ${response.status}`;
+          const isRetryable = response.status >= 500 || response.status === 429;
+          if (!isRetryable) {
+            // Do not trip circuit breaker on 4xx validation errors (except 429)
+            recordFailure(url, lastError, { tripCircuit: false });
+            break;
+          }
+
+          recordFailure(url, lastError, { tripCircuit: true });
+        } catch (err) {
+          clearTimeout(timeoutId);
+          lastError = err?.name === 'AbortError' ? 'Timeout' : err?.message || 'Network error';
+          recordFailure(url, lastError, { tripCircuit: true });
         }
 
-        lastError = `HTTP ${response.status}`;
-        const isRetryable = response.status >= 500 || response.status === 429;
-        if (!isRetryable) {
-          // Do not trip circuit breaker on 4xx validation errors (except 429)
-          recordFailure(url, lastError, { tripCircuit: false });
-          break;
+        if (attempt < maxAttempts) {
+          await sleep(400 * attempt);
         }
-
-        recordFailure(url, lastError, { tripCircuit: true });
-      } catch (err) {
-        clearTimeout(timeoutId);
-        lastError = err?.name === 'AbortError' ? 'Timeout' : err?.message || 'Network error';
-        recordFailure(url, lastError, { tripCircuit: true });
       }
 
-      if (attempt < maxAttempts) {
-        await sleep(400 * attempt);
-      }
+      const attemptAt = new Date().toISOString();
+      await storage.updateLeadErpStatus({
+        leadId: lead.leadId,
+        projectKey: config.projectKey,
+        erpStatus: 'failed',
+        incrementRetry,
+        attemptAt,
+        attemptInfo: { ok: false, httpStatus: lastStatus || null, error: lastError },
+      });
+
+      return { ok: false, status: 'failed', httpStatus: lastStatus || null, error: lastError };
+    } finally {
+      inFlightLeadIds.delete(lead.leadId);
     }
-
-    const attemptAt = new Date().toISOString();
-    await storage.updateLeadErpStatus({
-      leadId: lead.leadId,
-      projectKey: config.projectKey,
-      erpStatus: 'failed',
-      incrementRetry,
-      attemptAt,
-      attemptInfo: { ok: false, httpStatus: lastStatus || null, error: lastError },
-    });
-
-    return { ok: false, status: 'failed', httpStatus: lastStatus || null, error: lastError };
   }
 
   async function runSweeperTick() {
@@ -357,6 +374,7 @@ export function createErpConnector(config, storage, { fetchFn = globalThis.fetch
       const now = Date.now();
       for (const lead of pendingLeads) {
         if (isCircuitOpen(config.erpApiUrl)) break;
+        if (inFlightLeadIds.has(lead.leadId)) continue;
         const retries = Number(lead.erpRetryCount || 0);
         const backoffMs = Math.min(30 * 60 * 1000, 60_000 * 2 ** retries);
         const lastMs = lead.lastErpAttemptAt ? Date.parse(lead.lastErpAttemptAt) : 0;

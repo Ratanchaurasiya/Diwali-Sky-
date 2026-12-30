@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { motion, useScroll, useSpring, useTransform } from 'framer-motion';
 import {
@@ -14,7 +13,6 @@ import { PROJECT_INFO } from '@/lib/diwaliSkyzData';
 import { useLayoutActions } from '@/hooks/useLayoutActions';
 import { useHlsVideo } from '@/hooks/useHlsVideo';
 import {
-  isConstrainedDeviceOrNetwork,
   isTouchViewport,
   prefersReducedMotionQuery,
 } from '@/utils/deviceCapabilities';
@@ -45,10 +43,9 @@ const Hero = ({ onOpenBrochure, onOpenOfferVideo }) => {
 
   const sectionRef = useRef(null);
   const videoRef = useRef(null);
-  const [videoReady, setVideoReady] = useState(false);
   const [envFlags, setEnvFlags] = useState({
     disableParallax: false,
-    enableBackgroundVideo: false,
+    enableBackgroundVideo: true,
     heroHlsSrc: HERO_VIDEO.desktopHlsSrc,
   });
 
@@ -56,10 +53,12 @@ const Hero = ({ onOpenBrochure, onOpenOfferVideo }) => {
     const rafId = requestAnimationFrame(() => {
       const reducedMotion = prefersReducedMotionQuery();
       const touchOrSmall = isTouchViewport();
-      const constrained = isConstrainedDeviceOrNetwork();
+      const saveData = Boolean(
+        (navigator.connection || navigator.mozConnection || navigator.webkitConnection)?.saveData
+      );
       setEnvFlags({
-        disableParallax: Boolean(reducedMotion || touchOrSmall || constrained),
-        enableBackgroundVideo: !reducedMotion && !constrained,
+        disableParallax: Boolean(reducedMotion || touchOrSmall),
+        enableBackgroundVideo: !reducedMotion && !saveData,
         heroHlsSrc: touchOrSmall ? HERO_VIDEO.mobileHlsSrc : HERO_VIDEO.desktopHlsSrc,
       });
     });
@@ -77,14 +76,6 @@ const Hero = ({ onOpenBrochure, onOpenOfferVideo }) => {
     offset: ['start start', 'end start'],
   });
 
-  const bgY = useSpring(useTransform(scrollYProgress, [0, 1], [0, 90]), {
-    stiffness: 110,
-    damping: 26,
-  });
-  const bgScale = useSpring(useTransform(scrollYProgress, [0, 1], [1, 1.08]), {
-    stiffness: 110,
-    damping: 26,
-  });
   const contentY = useSpring(useTransform(scrollYProgress, [0, 1], [0, -38]), {
     stiffness: 110,
     damping: 26,
@@ -149,46 +140,29 @@ const Hero = ({ onOpenBrochure, onOpenOfferVideo }) => {
         aria-label="DIWALI SKYZ introduction"
         className="relative min-h-[min(100svh,1080px)] flex items-end text-white overflow-hidden bg-[#16182c]"
       >
-        {/* Background LCP Image + Progressive Looping Video (Opacity 0.58) */}
-        <motion.div
-          style={disableParallax ? undefined : { y: bgY, scale: bgScale }}
-          className={`absolute inset-0 ${disableParallax ? '' : 'will-change-transform'}`}
-        >
-          <Image
-            src={HERO_VIDEO.poster}
-            alt={HERO_VIDEO.alt}
-            fill
-            priority
-            fetchPriority="high"
-            sizes="100vw"
-            className="object-cover opacity-[0.58]"
+        {/* Layer 1: Single Background Video (poster provides instant LCP & reduced-motion fallback) */}
+        <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
+          <video
+            ref={videoRef}
+            poster={HERO_VIDEO.poster}
+            autoPlay={enableBackgroundVideo}
+            muted
+            loop
+            playsInline
+            controlsList="nodownload"
+            preload="auto"
+            onEnded={handleVideoEnded}
+            aria-label={HERO_VIDEO.alt}
+            className="absolute inset-0 w-full h-full object-cover object-center opacity-100"
           />
-          {enableBackgroundVideo && (
-            <video
-              ref={videoRef}
-              poster={HERO_VIDEO.poster}
-              autoPlay
-              muted
-              loop
-              playsInline
-              controlsList="nodownload"
-              preload="metadata"
-              onCanPlay={() => setVideoReady(true)}
-              onEnded={handleVideoEnded}
-              aria-label={HERO_VIDEO.alt}
-              className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ${
-                videoReady ? 'opacity-[0.58]' : 'opacity-0'
-              }`}
-            />
-          )}
-        </motion.div>
+        </div>
 
-        {/* Brochure Midnight Navy Vignette */}
+        {/* Layer 2: Single Dark Overlay Above Video */}
         <div
           className="absolute inset-0 z-[1] pointer-events-none"
           style={{
             background:
-              'linear-gradient(180deg, rgba(18,20,36,.56) 0%, rgba(22,24,44,.20) 40%, rgba(18,20,36,.85) 100%)',
+              'linear-gradient(180deg, rgba(18,20,36,0.68) 0%, rgba(22,24,44,0.48) 42%, rgba(18,20,36,0.88) 100%)',
           }}
         />
 
